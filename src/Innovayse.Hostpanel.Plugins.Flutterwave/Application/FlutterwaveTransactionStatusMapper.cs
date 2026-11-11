@@ -1,0 +1,116 @@
+using System.Globalization;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
+using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
+
+namespace Innovayse.Hostpanel.Plugins.Flutterwave.Application;
+
+/// <summary>
+/// Turns what Flutterwave says about a transaction into the status the host understands. Every status handed to the
+/// host is built here, and this is the one place that decides whether a successful answer can be trusted.
+/// </summary>
+internal static class FlutterwaveTransactionStatusMapper
+{
+    /// <summary>
+    /// Maps a transaction. A transaction is paid only when <see cref="Paid"/> accepts the answer; everything else is
+    /// pending, never declined: a failed attempt can be retried on the same checkout page, and a payment link nobody
+    /// has tried yet has no transaction at all, so neither says the payer will not pay.
+    /// </summary>
+    /// <param name="transaction">
+    /// The transaction as Flutterwave reports it, or <see langword="null"/> when it knows none.
+    /// </param>
+    /// <param name="requestedReference">The <c>tx_ref</c> the host asked about.</param>
+    /// <param name="currency">The currency this plugin is configured to charge in.</param>
+    /// <returns>The status for the host, and whether a successful answer was kept pending.</returns>
+    public static FlutterwaveStatusReading Map(
+        FlutterwaveTransaction? transaction,
+        string requestedReference,
+        FlutterwaveCurrency currency)
+    {
+        if (transaction is null)
+        {
+            return new FlutterwaveStatusReading(Pending(null));
+        }
+
+        if (Paid(transaction, requestedReference, currency) is { } paid)
+        {
+            return new FlutterwaveStatusReading(
+                new GatewayPaymentStatus(
+                    GatewayPaymentState.Paid,
+                    paid.TransactionId.ToString(CultureInfo.InvariantCulture),
+                    transaction.Status,
+                    paid.AmountMinor,
+                    currency.Numeric));
+        }
+
+        var successful = IsSuccessful(transaction);
+        return new FlutterwaveStatusReading(Pending(transaction.Status), PaidAnswerUnusable: successful);
+    }
+
+    /// <summary>
+    /// Decides whether a transaction is the one asked for: it names the requested <c>tx_ref</c>, the configured
+    /// currency and an id to refund it by. This is the one place that decides it.
+    /// </summary>
+    /// <param name="transaction">The transaction as Flutterwave reports it.</param>
+    /// <param name="requestedReference">The <c>tx_ref</c> the host asked about.</param>
+    /// <param name="currency">The currency this plugin is configured to charge in.</param>
+    /// <returns>
+    /// Flutterwave's id of the transaction, or <see langword="null"/> when the answer is not the one asked for.
+    /// </returns>
+    public static long? TransactionIdOf(
+        FlutterwaveTransaction transaction,
+        string requestedReference,
+        FlutterwaveCurrency currency)
+    {
+        var matches = string.Equals(transaction.Reference, requestedReference, StringComparison.Ordinal)
+            && string.Equals(transaction.CurrencyCode, currency.Alpha, StringComparison.OrdinalIgnoreCase);
+        return matches && transaction.Id is > 0 ? transaction.Id : null;
+    }
+
+    /// <summary>
+    /// Decides whether a transaction is a payment that can be credited: it is successful, it is the one asked for and
+    /// its amount is a known, positive whole number of minor units.
+    /// </summary>
+    /// <param name="transaction">The transaction as Flutterwave reports it.</param>
+    /// <param name="requestedReference">The <c>tx_ref</c> the host asked about.</param>
+    /// <param name="currency">The currency this plugin is configured to charge in.</param>
+    /// <returns>
+    /// The transaction id and the amount in minor units, or <see langword="null"/> when it cannot be trusted.
+    /// </returns>
+    public static (long TransactionId, long AmountMinor)? Paid(
+        FlutterwaveTransaction transaction,
+        string requestedReference,
+        FlutterwaveCurrency currency)
+    {
+        if (IsSuccessful(transaction)
+            && TransactionIdOf(transaction, requestedReference, currency) is { } id
+            && FlutterwaveAmounts.ToMinor(transaction.Amount, currency) is { } minor)
+        {
+            return (id, minor);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Tells whether Flutterwave calls a transaction successful.
+    /// </summary>
+    /// <param name="transaction">The transaction as Flutterwave reports it.</param>
+    /// <returns><see langword="true"/> for the <c>successful</c> status.</returns>
+    private static bool IsSuccessful(FlutterwaveTransaction transaction)
+    {
+        return FlutterwaveWire.Parse(transaction.Status, FlutterwaveTransactionStatus.Unknown)
+            == FlutterwaveTransactionStatus.Successful;
+    }
+
+    /// <summary>
+    /// Builds a pending status that hands the host no transaction id and no amount.
+    /// </summary>
+    /// <param name="rawStatus">The raw status for diagnostics, or <see langword="null"/> when there is none.</param>
+    /// <returns>The status.</returns>
+    private static GatewayPaymentStatus Pending(string? rawStatus)
+    {
+        return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, rawStatus);
+    }
+}
