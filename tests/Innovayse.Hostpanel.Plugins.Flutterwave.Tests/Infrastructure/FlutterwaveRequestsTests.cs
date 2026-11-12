@@ -103,7 +103,7 @@ public sealed class FlutterwaveRequestsTests
         var sent = DescriptionSent(description);
 
         Assert.Equal(new string('d', FlutterwaveRequests.MaxDescriptionLength - 1), sent);
-        Assert.False(sent.Any(char.IsSurrogate));
+        Assert.DoesNotContain(sent, character => char.IsSurrogate(character));
     }
 
     /// <summary>
