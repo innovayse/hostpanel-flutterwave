@@ -13,7 +13,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Flutterwave.Application.FlutterwavePaymentGateway",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "3.7.0",
+  "minHostVersion": "0.4.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-flutterwave#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-flutterwave/issues",

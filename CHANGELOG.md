@@ -10,7 +10,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
-- Built on `Hostpanel.Sdk` 3.7.0, and `minHostVersion` is now 3.7.0, because the plugin reads `PaymentInstruction.PayerEmail`.
+- Built on `Hostpanel.Sdk` 3.7.0. `minHostVersion` is unchanged, and a host that does not fill `PaymentInstruction.PayerEmail` still gets the setting as the fallback.
 - The payer's own e-mail address from the host is sent to Flutterwave as the customer of a payment. The `customer_email` setting is no longer required and is used only as the fallback for a payer whose address the host does not pass; a payment with neither is refused before any call. The key is not renamed or removed, and an address is never logged.
 - The HTTP steps go through the SDK `PluginHttp`: the bounded read of an answer, the check of where it came from, the 30 second deadline on the injected clock and the wrapping of a refused or dropped connection. The plugin's own copies of these steps are removed. A redirect answer is still refused as before, and the plugin keeps its own error type, to which every fault is mapped in one place.
 - The tests use the SDK `PluginHttpContract` to check that the client does not follow a redirect.
