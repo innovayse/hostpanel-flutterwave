@@ -197,8 +197,10 @@ described in `rules/plugin.md` and in the header of `.github/workflows/release.y
 
 ## Assumptions to verify in the test mode
 
-The behaviour below follows Flutterwave's published v3 documentation and has been tested only against canned answers. Confirm it
-with a test account before going live:
+The behaviour below follows Flutterwave's published v3 documentation and has been tested only against canned answers.
+Confirm it with a test account before going live. Three points were read against the documentation on 2026-11-12 and it
+does not settle them, so check these first, before the first release: the `tx_ref` length limit, the `comment` of a
+listed refund and the `id` filter of `GET /v3/refunds`. Each is described below with what the documentation does say.
 
 - Verifying by `tx_ref` a link nobody has tried yet answers HTTP 404 or a 400 whose sentence begins `No transaction was found`, and
   once the payer has tried, `verify_by_reference` answers the transaction of the latest attempt. If Flutterwave answers such a
@@ -211,23 +213,36 @@ with a test account before going live:
   `failed` transaction would be final earlier than the plugin treats it; the plugin only ever errs towards waiting.
 - Once the session is over, verifying its `tx_ref` answers the `failed` transaction, or no transaction (404, or a 400 with the
   sentence above), and never a `successful` one for a payment the payer did not make.
-- Flutterwave accepts the `tx_ref` with the fourteen digit start at its end; the reference is at most 78 characters.
+- Flutterwave accepts the `tx_ref` the plugin builds, which is `hp-`, an order number of letters, digits, hyphens and
+  underscores, a hyphen and the fourteen digit start, and refuses a reference it already holds. The longest reference is
+  78 characters, a figure a test pins. The documentation (the Standard API reference and the Standard guide) calls the
+  field a reference that must be unique and gives no length limit, no set of allowed characters and no error for a
+  repeated reference, so the 60 characters of order number are the plugin's own conservative limit and not
+  Flutterwave's. Check with a test account that a reference of 78 characters is accepted and that a second payment under
+  the same reference is refused.
 - The `amount` of a verified transaction is the amount the plugin asked for, as a JSON number (a number written as text is
   refused as unreadable), and `status` is the word `successful`, in lower case, for a payment. The member names are read exactly as
   documented, in lower case; a differently cased name is not read.
-- `GET /v3/refunds` accepts `id=<transaction id>` to narrow the list to one transaction, names the transaction `transaction_id` and
-  puts every refund on one page of 20 or fewer; the plugin refuses a list that says it has more pages. The documentation shows the
-  sentence `Error: Refund Id Not Found` with HTTP 400 as the answer to a list that holds nothing, and the plugin reads that exact
-  sentence as an empty list.
-- The `comments` sent when creating a refund come back as `comment` in the refund list, unchanged. The documentation shows a
-  notification that escapes some characters, which does not change the plugin's comment, because the host's refund id has none.
-  Where the comment does not come back, a retry is recognised by the refunded total alone.
+- `GET /v3/refunds` accepts `id=<transaction id>` to narrow the list to one transaction, names the transaction
+  `transaction_id` and puts every refund on one page of 20 or fewer; the plugin refuses a list that says it has more
+  pages. The documentation lists `id` among the query filters and describes it as the transaction id, the `data.id` of a
+  verify answer. It shows `transaction_id` in every refund, a page size of 20 and no parameter to ask for another page.
+  It shows the sentence `Error: Refund Id Not Found` with HTTP 400 as the answer to a list that holds nothing, and the
+  plugin reads that exact sentence as an empty list. It does not settle the filter: the same description is written for
+  the path id of `GET /v3/refunds/{id}`, whose example answer shows that id as a refund id, so the filter may match a
+  refund id instead of a transaction id. A filter that did would make the list look empty for a transaction that has
+  refunds, and the plugin could not recognise a retried refund. Check with a test account that a list filtered by the id
+  of a refunded transaction returns the refunds of that transaction.
+- The `comments` sent when creating a refund come back as `comment` in the refund list, unchanged. The documentation
+  names the field `comments` in the refund request and in the refund notification, and `comment` in the refund list and
+  in the answer for a single refund (an empty string in the first example and `null` in the second); it does not say
+  anywhere that the list returns what the request sent. The documentation shows a notification that escapes some
+  characters, which does not change the plugin's comment, because the host's refund id has none. Where the comment does
+  not come back, a retry is recognised by the refunded total alone. Check with a test account that a refund created with
+  the comment `Hostpanel refund <id>` is listed with exactly that `comment`.
 - The refund endpoint accepts the amount as a decimal number, although its documentation types it as an integer, and answers with a
   refund that has an `id` and one of the statuses the refunds guide lists.
 - The hosted link Flutterwave returns is an `https` address on `flutterwave.com` or a subdomain of it.
-- Flutterwave accepts the `tx_ref` the plugin builds (`hp-`, then letters, digits, hyphens and underscores) and refuses a reference
-  it already holds. The longest reference length it accepts is not documented, so the plugin keeps the order number to 60
-  characters.
 - `customizations.description` is accepted at 100 characters, a length the plugin chose because none is documented.
 - A transaction that has been refunded in full may no longer read as `successful`; the plugin therefore recognises a retry before it
   checks the status.

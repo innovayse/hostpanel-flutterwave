@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The session test pins the checkout lifetime plus the settle margin to exactly 20 minutes, the host's session window,
+  so a change of either value is noticed. A test pins the longest reference to the 78 characters the README states.
+- README: the `tx_ref` length limit, the `id` filter of `GET /v3/refunds` and the `comment` of a listed refund were read
+  against the v3 documentation, which does not settle them. They stay listed as assumptions to check with a test account
+  before the first release, with what the documentation does say about each.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added
