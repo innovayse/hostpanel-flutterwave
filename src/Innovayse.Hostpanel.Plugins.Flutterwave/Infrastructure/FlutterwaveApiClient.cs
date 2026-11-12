@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
@@ -16,8 +18,8 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure;
 
 /// <summary>
 /// Low-level HTTP client for the Flutterwave v3 APIs this plugin uses: hosted payments, transaction verification and
-/// refunds. It turns every failure into a <see cref="FlutterwaveApiException"/> and never logs or reports the secret
-/// key or a response body.
+/// refunds. It sends and reads through <see cref="PluginHttp"/>, turns every failure into a
+/// <see cref="FlutterwaveApiException"/> and never logs or reports the secret key or a response body.
 /// </summary>
 internal sealed class FlutterwaveApiClient : IFlutterwaveApi
 {
@@ -55,11 +57,6 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     private const string NoRefundsMessage = "Error: Refund Id Not Found";
 
     /// <summary>
-    /// How many bytes of an answer are read in one step.
-    /// </summary>
-    private const int ReadChunkBytes = 8192;
-
-    /// <summary>
     /// The longest one call to Flutterwave may take before it counts as a transport failure.
     /// </summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -80,9 +77,9 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     private readonly ILogger _logger;
 
     /// <summary>
-    /// The clock the request timeout runs on, so a test can drive it.
+    /// The shared HTTP steps, on the clock the request timeout runs on, so a test can drive it.
     /// </summary>
-    private readonly TimeProvider _time;
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>
     /// Initializes the client.
@@ -90,13 +87,14 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     /// <param name="http">HTTP client used for every call.</param>
     /// <param name="options">The secret key.</param>
     /// <param name="logger">Structured logger.</param>
-    /// <param name="time">The clock the request timeout runs on.</param>
-    public FlutterwaveApiClient(HttpClient http, FlutterwaveClientOptions options, ILogger logger, TimeProvider time)
+    /// <param name="pluginHttp">The shared HTTP steps, on the clock the request timeout runs on.</param>
+    public FlutterwaveApiClient(
+        HttpClient http, FlutterwaveClientOptions options, ILogger logger, PluginHttp pluginHttp)
     {
         _http = http;
         _options = options;
         _logger = logger;
-        _time = time;
+        _pluginHttp = pluginHttp;
     }
 
     /// <inheritdoc/>
@@ -221,6 +219,7 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     /// Flutterwave answered with a failure status, or an answer from another address, or one that is too long, or
     /// could not be reached in time.
     /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     private async Task<string> SendAsync(
         HttpMethod method,
         string path,
@@ -236,15 +235,20 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
-        using var timer = new CancellationTokenSource(RequestTimeout, _time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
+        var status = 0;
         try
         {
-            // The headers only: with the default the client reads the whole body into memory before it returns, which
-            // would make the limit on the body below no limit at all.
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            RequireDirectAnswer(response, operation);
-            var text = await ReadBoundedAsync(response.Content, operation, response.StatusCode, linked.Token);
+            // The headers only: the body is checked against its limit before a byte of it is read.
+            using var response = await _pluginHttp.SendAsync(_http, request, RequestTimeout, ct);
+            status = (int)response.StatusCode;
+            if (status is >= 300 and < 400)
+            {
+                throw RedirectedAway(operation, status);
+            }
+
+            PluginHttp.EnsureFinalHost(response, request.RequestUri!);
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
+            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
                 return text;
@@ -252,89 +256,49 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
 
             throw Failure(operation, response.StatusCode, text);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException ex)
         {
-            // Only the timeout fired: the caller did not cancel. The cause is dropped: it names nothing the message
-            // needs.
-            _logger.LogWarning("Flutterwave {Operation} timed out", operation);
-            throw new FlutterwaveApiException(operation, FlutterwaveFailureKind.Transport);
-        }
-        catch (HttpRequestException ex)
-        {
-            // Only the type is logged: the message of a network exception can name an address or part of a request.
-            _logger.LogWarning(
-                "Flutterwave {Operation} could not reach Flutterwave: {Reason}", operation, ex.GetType().Name);
-            throw new FlutterwaveApiException(operation, FlutterwaveFailureKind.Transport);
+            throw Translate(ex, operation, status);
         }
     }
 
     /// <summary>
-    /// Refuses an answer that is a redirect or did not come from the Flutterwave API. The HTTP client of the host
-    /// follows redirects on its own and this plugin cannot switch that off, so a redirect to another host cannot be
-    /// stopped before the request is repeated there; what this check guarantees is that such an answer is never read
-    /// and never believed. An answer that does not report the address it came from is refused too: the client of the
-    /// host always fills it in, so a missing one is not an answer this plugin can vouch for.
+    /// Turns a fault of the shared HTTP steps into this plugin's own exception and logs it without the address. The
+    /// cause is dropped: its message can name an address or part of a request.
     /// </summary>
-    /// <param name="response">The answer.</param>
-    /// <param name="operation">What is being done, for the error.</param>
-    /// <exception cref="FlutterwaveApiException">
-    /// The answer is a 3xx, or its final address is missing, is not https on the default port, or is not
-    /// <see cref="FlutterwaveEndpoints.Host"/>.
-    /// </exception>
-    private void RequireDirectAnswer(HttpResponseMessage response, string operation)
+    /// <param name="fault">The fault.</param>
+    /// <param name="operation">What is being done.</param>
+    /// <param name="status">The HTTP status of the answer, or zero when none arrived.</param>
+    /// <returns>The exception to throw.</returns>
+    private FlutterwaveApiException Translate(PluginHttpException fault, string operation, int status)
     {
-        var final = response.RequestMessage?.RequestUri;
-        var redirected = (int)response.StatusCode is >= 300 and < 400;
-        if (redirected
-            || final is null
-            || final.Scheme != Uri.UriSchemeHttps
-            || !final.IsDefaultPort
-            || !string.Equals(final.Host, FlutterwaveEndpoints.Host, StringComparison.OrdinalIgnoreCase))
+        switch (fault.Fault)
         {
-            _logger.LogWarning("Flutterwave {Operation} was not answered by the Flutterwave API directly", operation);
-            throw new FlutterwaveApiException(
-                operation, FlutterwaveFailureKind.RedirectedAway, (int)response.StatusCode);
+            case PluginHttpFault.UnexpectedHost:
+                return RedirectedAway(operation, status);
+            case PluginHttpFault.TooLarge:
+                return new FlutterwaveApiException(operation, FlutterwaveFailureKind.UnreadableAnswer, status);
+            case PluginHttpFault.TimedOut:
+                _logger.LogWarning("Flutterwave {Operation} timed out", operation);
+                return new FlutterwaveApiException(operation, FlutterwaveFailureKind.Transport);
+            default:
+                _logger.LogWarning(
+                    "Flutterwave {Operation} could not reach Flutterwave: {Reason}", operation, fault.Fault);
+                return new FlutterwaveApiException(operation, FlutterwaveFailureKind.Transport);
         }
     }
 
     /// <summary>
-    /// Reads at most <see cref="MaxResponseBytes"/> of an answer body as text. The answer arrives with its headers read
-    /// only (see <see cref="SendAsync"/>), so the body is still on the wire when this starts: a body that announces
-    /// more than the limit is refused without a byte of it being read, and one that does not announce its length is
-    /// read in steps and abandoned as soon as it passes the limit.
+    /// Builds the failure for an answer that is a redirect or did not come from the Flutterwave API. The host does not
+    /// follow redirects, so such an answer is never read and never believed.
     /// </summary>
-    /// <param name="content">The body.</param>
-    /// <param name="operation">What is being done, for the error.</param>
-    /// <param name="status">The HTTP status of the answer, for the error.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The body text.</returns>
-    /// <exception cref="FlutterwaveApiException">The body is longer than <see cref="MaxResponseBytes"/>.</exception>
-    private static async Task<string> ReadBoundedAsync(
-        HttpContent content,
-        string operation,
-        HttpStatusCode status,
-        CancellationToken ct)
+    /// <param name="operation">What is being done.</param>
+    /// <param name="status">The HTTP status of the answer.</param>
+    /// <returns>The exception to throw.</returns>
+    private FlutterwaveApiException RedirectedAway(string operation, int status)
     {
-        if (content.Headers.ContentLength > MaxResponseBytes)
-        {
-            throw new FlutterwaveApiException(operation, FlutterwaveFailureKind.UnreadableAnswer, (int)status);
-        }
-
-        await using var stream = await content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        int read;
-        while ((read = await stream.ReadAsync(chunk.AsMemory(), ct)) > 0)
-        {
-            if (buffer.Length + read > MaxResponseBytes)
-            {
-                throw new FlutterwaveApiException(operation, FlutterwaveFailureKind.UnreadableAnswer, (int)status);
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return Encoding.UTF8.GetString(buffer.ToArray());
+        _logger.LogWarning("Flutterwave {Operation} was not answered by the Flutterwave API directly", operation);
+        return new FlutterwaveApiException(operation, FlutterwaveFailureKind.RedirectedAway, status);
     }
 
     /// <summary>

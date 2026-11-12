@@ -11,7 +11,7 @@ request. It uses the Flutterwave **v3** API. It is an external plugin: a separat
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `flutterwave`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -46,16 +46,14 @@ Configured on the Integrations page after installing the plugin.
 | `secret_key` | secret | yes | The secret key from Flutterwave, Settings, API keys. Stored encrypted by the host and never logged. A test key starts with `FLWSECK_TEST-` and is the only key accepted while the mode is `test`; a live key starts with `FLWSECK-` and is the only key accepted with `live`. Any other key is refused before any call, so a live key is never sent as a test key, a test key never as a live key and a key of unknown origin never anywhere. |
 | `mode` | select: `test`, `live` | yes | Environment. An empty value means test; any other value, including `Live` or ` live`, is refused, so a typo cannot reach live money. Flutterwave serves both from `https://api.flutterwave.com`, so the mode only decides which key prefix is accepted. The option labels are translated into English, Russian and Armenian. |
 | `currency` | select (15 currencies) | yes | The one currency the plugin charges in, written exactly as the select offers it (`USD`, not `usd`). The host offers Flutterwave only for invoices in this currency. |
-| `customer_email` | text | yes | The e-mail address sent to Flutterwave as the customer of every payment, see below. |
+| `customer_email` | text | no | The fallback e-mail address sent to Flutterwave as the customer of a payment whose payer address the host does not pass, see below. |
 
-**The customer e-mail is one address for all payments.** Flutterwave requires an e-mail address for every hosted payment, and the
-host's payment instruction carries none, so the merchant sets one address and the plugin sends it for every payer. The customer
-e-mail Flutterwave receives is therefore that address, and the payer's own e-mail does not reach Flutterwave through this plugin.
-The value must be a plain address: one address, with no display name.
-
-This is an interim arrangement. Once the SDK's payment instruction carries the payer's e-mail, the plugin will send that address.
-The `customer_email` setting is never renamed or removed (settings are never renamed in a release), so it stays and becomes the
-fallback for a payer whose e-mail the host does not pass.
+**The customer e-mail is the payer's own.** Flutterwave requires an e-mail address for every hosted payment. The host's payment
+instruction carries the e-mail of the client the invoice belongs to (`PaymentInstruction.PayerEmail`, SDK 3.7.0), and the plugin sends
+that address as the customer. The `customer_email` setting is only the fallback for a payer whose address the host does not pass:
+it is not required, but a payment with neither address is refused before any call. The setting is never renamed or removed, and
+its value must be a plain address: one address, with no display name. The payer's address is personal data, so the plugin sends it
+only to Flutterwave and never writes it to a log or an error message.
 
 ## Settlement
 
@@ -135,7 +133,7 @@ The plugin does not implement `IPaymentCancelPlugin`: an unpaid payment link nee
    `PluginSigning__OperatorKeys__0__PublicKey` (the key id and public key are published with the download). A package
    signed with an unknown key is refused with `PLUGIN_SIGNATURE_KEY_UNKNOWN`.
 3. In Hostpanel open Settings, Plugin Manager, Install Plugin and upload the ZIP. Restart from the banner.
-4. Open Integrations, the Flutterwave card, enter the secret key, the currency and the customer e-mail, choose test first, save
+4. Open Integrations, the Flutterwave card, enter the secret key, the currency and, as a fallback, the customer e-mail, choose test first, save
    and enable.
 
 ## Testing against the test mode

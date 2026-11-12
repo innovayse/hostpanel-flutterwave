@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "flutterwave",
   "name": "Flutterwave",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Hosted checkout payments through Flutterwave Standard, with refunds.",
   "type": "Payment",
@@ -13,7 +13,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Flutterwave.Application.FlutterwavePaymentGateway",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "3.7.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-flutterwave#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-flutterwave/issues",
@@ -68,7 +68,7 @@
       "key": "customer_email",
       "label": "setting.customerEmail",
       "type": "text",
-      "required": true,
+      "required": false,
       "description": "setting.customerEmail.help"
     }
   ],
@@ -83,7 +83,7 @@
       "setting.currency": "Currency",
       "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Flutterwave.",
       "setting.customerEmail": "Customer e-mail",
-      "setting.customerEmail.help": "Flutterwave requires an e-mail address for every payment and the panel does not pass the payer's, so this one address is sent for all payments."
+      "setting.customerEmail.help": "Flutterwave requires an e-mail address for every payment. The panel passes the payer's own address and it is used; this one address is sent only for a payer whose address the panel does not pass."
     },
     "ru": {
       "setting.secretKey": "Секретный ключ",
@@ -95,7 +95,7 @@
       "setting.currency": "Валюта",
       "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Flutterwave.",
       "setting.customerEmail": "E-mail покупателя",
-      "setting.customerEmail.help": "Flutterwave требует e-mail для каждого платежа, а панель не передаёт e-mail плательщика, поэтому этот единственный адрес отправляется для всех платежей."
+      "setting.customerEmail.help": "Flutterwave требует e-mail для каждого платежа. Панель передаёт e-mail самого плательщика, и используется он; этот адрес отправляется только для плательщика, e-mail которого панель не передаёт."
     },
     "hy": {
       "setting.secretKey": "Գաղտնի բանալի",
@@ -107,7 +107,7 @@
       "setting.currency": "Արժույթ",
       "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Flutterwave չի առաջարկվում։",
       "setting.customerEmail": "Հաճախորդի e-mail",
-      "setting.customerEmail.help": "Flutterwave-ը պահանջում է e-mail յուրաքանչյուր վճարման համար, իսկ վահանակը վճարողի e-mail-ը չի փոխանցում, ուստի բոլոր վճարումների համար ուղարկվում է այս մեկ հասցեն։"
+      "setting.customerEmail.help": "Flutterwave-ը պահանջում է e-mail յուրաքանչյուր վճարման համար։ Վահանակը փոխանցում է հենց վճարողի e-mail-ը, և օգտագործվում է այն. այս հասցեն ուղարկվում է միայն այն վճարողի համար, որի e-mail-ը վահանակը չի փոխանցում։"
     }
   }
 }

@@ -6,7 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
 ### Changed
+
+- Built on `Hostpanel.Sdk` 3.7.0, and `minHostVersion` is now 3.7.0, because the plugin reads `PaymentInstruction.PayerEmail`.
+- The payer's own e-mail address from the host is sent to Flutterwave as the customer of a payment. The `customer_email` setting is no longer required and is used only as the fallback for a payer whose address the host does not pass; a payment with neither is refused before any call. The key is not renamed or removed, and an address is never logged.
+- The HTTP steps go through the SDK `PluginHttp`: the bounded read of an answer, the check of where it came from, the 30 second deadline on the injected clock and the wrapping of a refused or dropped connection. The plugin's own copies of these steps are removed. A redirect answer is still refused as before, and the plugin keeps its own error type, to which every fault is mapped in one place.
+- The tests use the SDK `PluginHttpContract` to check that the client does not follow a redirect.
 
 - The session test pins the checkout lifetime plus the settle margin to exactly 20 minutes, the host's session window,
   so a change of either value is noticed. A test pins the longest reference to the 78 characters the README states.
@@ -27,7 +34,7 @@ All notable changes to this plugin are documented here. The format follows
 - No webhook: payments settle through the host's status polling, which verifies the transaction at Flutterwave each time.
 - A secret key is accepted only when its prefix matches the mode, `FLWSECK_TEST-` in test and `FLWSECK-` in live, before any call.
 - Settings: secret key, mode (test or live), currency and customer e-mail, with English, Russian and Armenian labels, the labels of the mode options included. The mode and the currency are matched exactly as the select offers them.
-- Interim: `customer_email` is one address sent for every payer, because the SDK's payment instruction carries no payer e-mail. Once it does, the plugin will send the payer's address; the setting is never renamed or removed and stays as the fallback.
+- `customer_email` is one address that Flutterwave gets as the customer of a payment. Release 1.0.1 sends the payer's own address from the host instead; the setting is never renamed or removed and stays as the fallback.
 - Hardened calls: an answer is read only up to 1 MiB, an answer is believed only from `https://api.flutterwave.com` and a redirect is a failure, a rate limit (429) and a failure on Flutterwave's side (5xx) have kinds of their own, a failure carries no inner exception, and a refund list that does not state its page count is refused as incomplete.
 - Marketplace listing: a cover and three screenshots in `screenshots/`, with their editable sources in `design/`.
 - The plugin icon, the cover and the screenshots use Flutterwave's official logo files, with their shapes and colours unchanged.

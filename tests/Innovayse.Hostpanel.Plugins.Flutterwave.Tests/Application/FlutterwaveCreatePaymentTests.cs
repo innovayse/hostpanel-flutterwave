@@ -238,7 +238,54 @@ public sealed class FlutterwaveCreatePaymentTests
     }
 
     /// <summary>
-    /// The customer e-mail is required, and must be a plain address, before anything is sent.
+    /// The address of the payer that the host passes is the customer Flutterwave gets, ahead of the setting, and it is
+    /// never written to the log.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithAPayerEmail_SendsItInsteadOfTheSetting()
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(harness);
+
+        await harness.Gateway.CreatePaymentAsync(
+            Instruction() with { PayerEmail = "payer@example.org" }, CancellationToken.None);
+
+        var sent = Assert.Single(harness.Handler.Requests);
+        using var body = JsonDocument.Parse(sent.Body);
+        Assert.Equal("payer@example.org", body.RootElement.GetProperty("customer").GetProperty("email").GetString());
+        Assert.All(
+            harness.Logger.Entries,
+            entry => Assert.DoesNotContain("payer@example.org", entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A payer the host passes no address for, or one that is not a plain address, is sent under the customer e-mail
+    /// setting.
+    /// </summary>
+    /// <param name="payerEmail">The address on the instruction, or <see langword="null"/> for none.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Payer <payer@example.org>")]
+    public async Task CreatePaymentAsync_WithoutAUsablePayerEmail_SendsTheSetting(string? payerEmail)
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(harness);
+
+        await harness.Gateway.CreatePaymentAsync(
+            Instruction() with { PayerEmail = payerEmail }, CancellationToken.None);
+
+        var sent = Assert.Single(harness.Handler.Requests);
+        using var body = JsonDocument.Parse(sent.Body);
+        Assert.Equal(
+            GatewayHarness.CustomerEmail, body.RootElement.GetProperty("customer").GetProperty("email").GetString());
+    }
+
+    /// <summary>
+    /// A payment with no payer address on the instruction needs a plain address in the customer e-mail setting, and is
+    /// refused before anything is sent without one.
     /// </summary>
     /// <param name="email">The setting value.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
@@ -247,7 +294,7 @@ public sealed class FlutterwaveCreatePaymentTests
     [InlineData("")]
     [InlineData("not-an-address")]
     [InlineData("Billing <billing@example.com>")]
-    public async Task CreatePaymentAsync_WithoutAValidCustomerEmail_RefusesBeforeAnyCall(string? email)
+    public async Task CreatePaymentAsync_WithoutAnyValidEmail_RefusesBeforeAnyCall(string? email)
     {
         var harness = new GatewayHarness(
             new Dictionary<string, string?> { [FlutterwaveConfigKeys.CustomerEmail] = email });
