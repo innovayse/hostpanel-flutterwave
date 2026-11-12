@@ -137,8 +137,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The settings are typed: the key is a secret, the mode is a select of test and live, and the required ones are
-    /// marked.
+    /// The settings are typed: the key is a secret, the mode is a select of test and live, and every setting is
+    /// required except the customer e-mail, which is only the fallback for a payer the host passes no address for.
     /// </summary>
     [Fact]
     public void Manifest_WhenRead_DeclaresTypedSettings()
@@ -155,7 +155,10 @@ public sealed class PluginManifestTests
 
         Assert.Equal(PluginSettingType.Select, settings[FlutterwaveConfigKeys.Currency].Type);
         Assert.Equal(PluginSettingType.Text, settings[FlutterwaveConfigKeys.CustomerEmail].Type);
-        Assert.All(settings.Values, setting => Assert.True(setting.Required));
+        Assert.False(settings[FlutterwaveConfigKeys.CustomerEmail].Required);
+        Assert.All(
+            settings.Values.Where(setting => setting.Key != FlutterwaveConfigKeys.CustomerEmail),
+            setting => Assert.True(setting.Required));
     }
 
     /// <summary>

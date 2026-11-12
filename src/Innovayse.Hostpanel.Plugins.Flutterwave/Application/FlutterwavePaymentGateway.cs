@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
@@ -64,6 +65,11 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     private readonly TimeProvider _time;
 
     /// <summary>
+    /// The shared HTTP steps, on the same clock as the request timeout of every call.
+    /// </summary>
+    private readonly PluginHttp _pluginHttp;
+
+    /// <summary>
     /// Initializes the gateway; called by the plugin activator through its public constructor.
     /// </summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
@@ -98,6 +104,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
         _logger = logger;
         _http = httpClientFactory.CreateClient(PluginId);
         _time = time;
+        _pluginHttp = new PluginHttp(time);
     }
 
     /// <inheritdoc/>
@@ -112,7 +119,8 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A setting is missing or wrong, or the address Flutterwave returned for the payer is not a Flutterwave page.
+    /// A setting is missing or wrong, the payment carries no payer e-mail and the customer e-mail setting is not an
+    /// address, or the address Flutterwave returned for the payer is not a Flutterwave page.
     /// </exception>
     /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
     /// Flutterwave refused the call or could not be reached.
@@ -130,7 +138,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
 
         var reference = FlutterwaveReferences.ForPayment(instruction.OrderNumber, _time.GetUtcNow());
         var currency = ConfiguredCurrency();
-        var customerEmail = ConfiguredCustomerEmail();
+        var customerEmail = CustomerEmailOf(instruction);
         var link = await CreateClient().CreatePaymentAsync(instruction, reference, currency, customerEmail, ct);
 
         // The payer is sent to whatever address Flutterwave names; only a Flutterwave page may be handed to the host,
@@ -325,7 +333,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
                 + $"{FlutterwaveApiKeys.TestPrefix} and a live key with {FlutterwaveApiKeys.LivePrefix}.");
         }
 
-        return new FlutterwaveApiClient(_http, new FlutterwaveClientOptions(secretKey), _logger, _time);
+        return new FlutterwaveApiClient(_http, new FlutterwaveClientOptions(secretKey), _logger, _pluginHttp);
     }
 
     /// <summary>
@@ -371,17 +379,28 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <summary>
-    /// Reads the <c>customer_email</c> setting.
+    /// Picks the e-mail address sent to Flutterwave as the customer of a payment: the address of the payer that the
+    /// host passes in the instruction, and only for a payer whose address the host does not pass, the
+    /// <c>customer_email</c> setting. The address is personal data, so it is never logged or put in a message.
     /// </summary>
-    /// <returns>The e-mail address sent to Flutterwave as the customer of a payment.</returns>
-    /// <exception cref="InvalidOperationException">The setting is missing or is not a plain e-mail address.</exception>
-    private string ConfiguredCustomerEmail()
+    /// <param name="instruction">The payment being started.</param>
+    /// <returns>The e-mail address.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The instruction carries no usable address and the setting is missing or is not a plain e-mail address.
+    /// </exception>
+    private string CustomerEmailOf(PaymentInstruction instruction)
     {
-        var value = Require(FlutterwaveConfigKeys.CustomerEmail);
+        if (FlutterwaveCustomerEmails.IsValid(instruction.PayerEmail))
+        {
+            return instruction.PayerEmail;
+        }
+
+        var value = GetConfig(FlutterwaveConfigKeys.CustomerEmail)?.Trim();
         return FlutterwaveCustomerEmails.IsValid(value)
             ? value
             : throw new InvalidOperationException(
-                $"Flutterwave: the '{FlutterwaveConfigKeys.CustomerEmail}' setting is not a valid e-mail address.");
+                $"Flutterwave: the payment carries no payer e-mail and the '{FlutterwaveConfigKeys.CustomerEmail}' "
+                + "setting is not a valid e-mail address.");
     }
 
     /// <summary>

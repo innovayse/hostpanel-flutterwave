@@ -1,4 +1,6 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure;
@@ -36,7 +38,10 @@ public sealed class FlutterwaveApiClientTests
     {
         var options = new FlutterwaveClientOptions(GatewayHarness.SecretKey);
         return new FlutterwaveApiClient(
-            new HttpClient(handler), options, logger ?? NullLogger.Instance, time ?? TimeProvider.System);
+            new HttpClient(handler),
+            options,
+            logger ?? NullLogger.Instance,
+            new PluginHttp(time ?? TimeProvider.System));
     }
 
     /// <summary>
@@ -176,7 +181,7 @@ public sealed class FlutterwaveApiClientTests
 
     /// <summary>
     /// A broken connection is a transport failure that carries no inner exception, so neither its message nor its text
-    /// reaches the exception, whose text is plain; the warning names the type of the network exception only.
+    /// reaches the exception, whose text is plain; the warning names the kind of fault only.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -195,7 +200,7 @@ public sealed class FlutterwaveApiClientTests
         Assert.DoesNotContain(ConnectionDetail, ex.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(GatewayHarness.SecretKey, ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
-        Assert.Contains(nameof(HttpRequestException), warning.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(ConnectionDetail, warning.Message, StringComparison.Ordinal);
     }
 
@@ -492,6 +497,18 @@ public sealed class FlutterwaveApiClientTests
             Assert.Equal(FlutterwaveFailureKind.RedirectedAway, ex.Kind);
             Assert.Equal((int)status, ex.HttpStatus);
         }
+    }
+
+    /// <summary>
+    /// The HTTP client the plugin sends on does not follow a redirect, which is the rule a host of 3.7.0 or later keeps
+    /// for the client it gives a payment plugin; the SDK contract check proves it against a local listener.
+    /// </summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task HttpClient_RedirectAnswer_IsNotFollowed()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
     }
 
     /// <summary>

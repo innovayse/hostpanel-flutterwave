@@ -4,15 +4,16 @@ using System.Net.Mail;
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 /// <summary>
-/// Checks the e-mail address the plugin sends to Flutterwave as the customer of every payment. Flutterwave requires
-/// one, and the host's payment instruction carries none, so the merchant sets it once.
+/// Checks the e-mail address the plugin sends to Flutterwave as the customer of a payment. Flutterwave requires one:
+/// it is the payer's address from the host's payment instruction, or the one the merchant sets for a payer whose
+/// address the host does not pass.
 /// </summary>
 internal static class FlutterwaveCustomerEmails
 {
     /// <summary>
-    /// Tells whether a setting value is a plain e-mail address: one address, with no display name and no comment.
+    /// Tells whether a value is a plain e-mail address: one address, with no display name and no comment.
     /// </summary>
-    /// <param name="value">The value, already trimmed; may be <see langword="null"/>.</param>
+    /// <param name="value">The value, already trimmed when it is a setting; may be <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when the whole value is one address.</returns>
     public static bool IsValid([NotNullWhen(true)] string? value)
     {

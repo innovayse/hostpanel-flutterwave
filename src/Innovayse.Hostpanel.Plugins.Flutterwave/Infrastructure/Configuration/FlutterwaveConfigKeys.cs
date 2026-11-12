@@ -21,7 +21,7 @@ internal static class FlutterwaveConfigKeys
     public const string Currency = "currency";
 
     /// <summary>
-    /// The e-mail address sent to Flutterwave as the customer of every payment.
+    /// The e-mail address sent to Flutterwave as the customer of a payment whose payer address the host does not pass.
     /// </summary>
     public const string CustomerEmail = "customer_email";
 }
