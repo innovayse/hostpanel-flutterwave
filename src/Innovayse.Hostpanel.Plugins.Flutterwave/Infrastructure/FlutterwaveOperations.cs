@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
+namespace Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure;
 
 /// <summary>
 /// The names of the operations this plugin performs against Flutterwave, written once so a log line, an exception

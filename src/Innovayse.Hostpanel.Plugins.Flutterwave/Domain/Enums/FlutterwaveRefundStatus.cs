@@ -2,7 +2,7 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 
 /// <summary>
 /// The status of a Flutterwave refund, from the status table of the refunds guide plus <c>failed</c>, which the refund
-/// list accepts as a filter. Read with <see cref="FlutterwaveWire.Parse{TEnum}"/>. Values start at 1.
+/// list accepts as a filter. Read with <see cref="FlutterwaveStatusWords.ParseRefund"/>. Values start at 1.
 /// </summary>
 internal enum FlutterwaveRefundStatus
 {

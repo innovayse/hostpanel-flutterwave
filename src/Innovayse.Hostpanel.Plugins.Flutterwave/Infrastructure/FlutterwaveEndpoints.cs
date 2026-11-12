@@ -9,9 +9,14 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure;
 internal static class FlutterwaveEndpoints
 {
     /// <summary>
-    /// The host of the Flutterwave API.
+    /// The host of the Flutterwave API, the only host a call is sent to and an answer is accepted from.
     /// </summary>
-    public const string BaseAddress = "https://api.flutterwave.com";
+    public const string Host = "api.flutterwave.com";
+
+    /// <summary>
+    /// The address of the Flutterwave API.
+    /// </summary>
+    public const string BaseAddress = "https://" + Host;
 
     /// <summary>
     /// The collection of hosted payments: create a checkout link with a POST.

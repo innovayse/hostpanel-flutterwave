@@ -1,3 +1,5 @@
+using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
+
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 /// <param name="TransactionId">
 /// The id of the transaction the refund belongs to; null when Flutterwave named none.
 /// </param>
-/// <param name="Status">The status word exactly as Flutterwave wrote it, for example <c>completed</c>.</param>
+/// <param name="Status">The status Flutterwave's word reads as; unknown for a word this plugin does not know.</param>
 /// <param name="Amount">The refunded amount in the currency of the transaction, when Flutterwave stated it.</param>
 /// <param name="Comment">
 /// The comment recorded on the refund, which carries the host's refund id for a refund this plugin made.
@@ -17,6 +19,6 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 internal sealed record FlutterwaveRefund(
     long? Id,
     long? TransactionId,
-    string? Status,
+    FlutterwaveRefundStatus Status,
     decimal? Amount,
     string? Comment);

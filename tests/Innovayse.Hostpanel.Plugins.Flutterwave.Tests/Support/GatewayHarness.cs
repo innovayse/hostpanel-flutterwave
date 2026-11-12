@@ -1,6 +1,7 @@
 using Innovayse.Hostpanel.Plugins.Flutterwave.Application;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support;
 
@@ -38,13 +39,25 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        Gateway = new FlutterwavePaymentGateway(configuration, Logger, new HttpClient(Handler));
+        Factory = new FakeHttpClientFactory(new HttpClient(Handler));
+        Gateway = new FlutterwavePaymentGateway(configuration, Logger, Factory, Time);
     }
 
     /// <summary>
     /// Gets the fake Flutterwave the gateway talks to.
     /// </summary>
     public FakeHttpMessageHandler Handler { get; } = new();
+
+    /// <summary>
+    /// Gets the factory the gateway asks for its HTTP client, which remembers the names it was asked for.
+    /// </summary>
+    public FakeHttpClientFactory Factory { get; }
+
+    /// <summary>
+    /// Gets the clock the gateway runs on. It starts at <see cref="FlutterwaveSamples.StartedAt"/>, the start of the
+    /// sample session, and moves only when a test advances it, so no request ever times out by itself.
+    /// </summary>
+    public FakeTimeProvider Time { get; } = new(FlutterwaveSamples.StartedAt);
 
     /// <summary>
     /// Gets the logger the gateway writes to, which keeps every entry for assertions.

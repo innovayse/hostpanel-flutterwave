@@ -257,6 +257,25 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
+    /// The labels of the mode options are text keys defined in every language, so the admin sees them in its own
+    /// language rather than in English.
+    /// </summary>
+    [Fact]
+    public void Manifest_WhenRead_ModeOptionLabelsAreTextKeysOfEveryLanguage()
+    {
+        var manifest = Load();
+        var mode = manifest.GetSettings().Single(setting => setting.Key == FlutterwaveConfigKeys.Mode);
+
+        foreach (var option in mode.Options)
+        {
+            foreach (var (name, texts) in manifest.Locales)
+            {
+                Assert.True(texts.ContainsKey(option.Label), $"Locale {name} has no text for {option.Label}.");
+            }
+        }
+    }
+
+    /// <summary>
     /// The icon is Flutterwave's official icon: the style rules and the class and path data of every shape hash to the
     /// value taken from the logo pack Flutterwave publishes (the source in the readme), so an edit or a redraw fails
     /// here.

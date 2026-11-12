@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions;
@@ -48,9 +50,10 @@ public sealed class FlutterwaveCreatePaymentTests
     }
 
     /// <summary>
-    /// A payment is a POST with the bearer key whose body names the reference built from the order number, the exact
-    /// decimal amount, the configured currency, the return address and the configured customer; the session carries the
-    /// reference as its order id and the hosted link as its address.
+    /// A payment is a POST with the bearer key whose body names the reference built from the order number and the start
+    /// of the session, the exact decimal amount, the configured currency, the return address, the configured customer
+    /// and the lifetime of the checkout page; the session carries the reference as its order id and the hosted link as
+    /// its address.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -75,6 +78,69 @@ public sealed class FlutterwaveCreatePaymentTests
         Assert.Equal(ReturnUrl, root.GetProperty("redirect_url").GetString());
         Assert.Equal(GatewayHarness.CustomerEmail, root.GetProperty("customer").GetProperty("email").GetString());
         Assert.Equal("Invoice 42", root.GetProperty("customizations").GetProperty("description").GetString());
+        Assert.Equal(
+            FlutterwaveSessions.LifetimeMinutes,
+            root.GetProperty("configurations").GetProperty("session_duration").GetInt32());
+    }
+
+    /// <summary>
+    /// The reference carries the time the session starts, so two attempts at different times never share one, and the
+    /// start can be read back from it.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_AtALaterTime_IssuesAReferenceThatCarriesThatStart()
+    {
+        var harness = new GatewayHarness();
+        harness.Time.Advance(TimeSpan.FromMinutes(7));
+        ReplyToCreate(harness);
+
+        var session = await harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        Assert.Equal("hp-INV-1001-20261112032200", session.GatewayOrderId);
+        Assert.Equal(
+            FlutterwaveSamples.StartedAt.AddMinutes(7), FlutterwaveReferences.StartedAt(session.GatewayOrderId));
+    }
+
+    /// <summary>
+    /// The payer is sent to the canonical form of the address that was checked, not to the text Flutterwave wrote.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WhenTheLinkIsNotCanonical_ReturnsTheCanonicalAddress()
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(harness, FlutterwaveSamples.Created("https://CHECKOUT.Flutterwave.com/pay/a b"));
+
+        var session = await harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        Assert.Equal("https://checkout.flutterwave.com/pay/a%20b", session.RedirectUrl);
+    }
+
+    /// <summary>
+    /// The whole life of a payment nobody pays: pending while the session is open, declined once it is over, which is
+    /// what lets the host conclude the order.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_ThenNobodyPays_IsPendingAndThenDeclined()
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(harness);
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            FlutterwaveSamples.VerifyPath,
+            HttpStatusCode.NotFound,
+            FlutterwaveSamples.Error("No transaction was found for this reference"));
+        var session = await harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        harness.Time.Advance(TimeSpan.FromMinutes(19));
+        var open = await harness.Gateway.GetStatusAsync(session.GatewayOrderId, CancellationToken.None);
+        harness.Time.Advance(TimeSpan.FromMinutes(1));
+        var over = await harness.Gateway.GetStatusAsync(session.GatewayOrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Pending, open.State);
+        Assert.Equal(GatewayPaymentState.Declined, over.State);
     }
 
     /// <summary>

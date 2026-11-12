@@ -5,6 +5,7 @@ using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support;
+using Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Application;
@@ -248,19 +249,22 @@ public sealed class FlutterwaveRefundTests
     /// A refund list that cannot be read exactly, because a refund has a status nobody knows, no readable amount or no
     /// transaction, sends nothing.
     /// </summary>
-    /// <param name="refund">Which part of the listed refund is unreadable.</param>
+    /// <param name="fault">Which part of the listed refund is unreadable.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("status")]
-    [InlineData("amount")]
-    [InlineData("transaction")]
-    public async Task RefundAsync_FailsClosed_WhenTheRefundTotalCannotBeRead(string refund)
+    [InlineData(RefundFault.Status)]
+    [InlineData(RefundFault.Amount)]
+    [InlineData(RefundFault.Fraction)]
+    [InlineData(RefundFault.Transaction)]
+    public async Task RefundAsync_FailsClosed_WhenTheRefundTotalCannotBeRead(RefundFault fault)
     {
-        var broken = refund switch
+        var broken = fault switch
         {
-            "status" => FlutterwaveSamples.RefundObject(status: "something-new", comment: null),
-            "amount" => FlutterwaveSamples.RefundObject(amount: null, comment: null),
-            _ => FlutterwaveSamples.RefundObject(transactionId: null, comment: null),
+            RefundFault.Status => FlutterwaveSamples.RefundObject(status: "something-new", comment: null),
+            RefundFault.Amount => FlutterwaveSamples.RefundObject(amount: null, comment: null),
+            RefundFault.Fraction => FlutterwaveSamples.RefundObject(amount: "2.505", comment: null),
+            RefundFault.Transaction => FlutterwaveSamples.RefundObject(transactionId: null, comment: null),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "The fault is not covered."),
         };
         var harness = new GatewayHarness();
         Arrange(harness, refunds: FlutterwaveSamples.RefundList(1, broken));
@@ -328,19 +332,20 @@ public sealed class FlutterwaveRefundTests
     /// An answer that is not for the reference asked for, or is in another currency, or has no id to refund by, is
     /// refused before the refunds are read.
     /// </summary>
-    /// <param name="problem">Which part of the answer is wrong.</param>
+    /// <param name="fault">Which part of the answer is wrong.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("reference")]
-    [InlineData("currency")]
-    [InlineData("id")]
-    public async Task RefundAsync_WhenTheAnswerIsForAnotherTransaction_Refuses(string problem)
+    [InlineData(AnswerFault.Reference)]
+    [InlineData(AnswerFault.Currency)]
+    [InlineData(AnswerFault.Id)]
+    public async Task RefundAsync_WhenTheAnswerIsForAnotherTransaction_Refuses(AnswerFault fault)
     {
-        var transaction = problem switch
+        var transaction = fault switch
         {
-            "reference" => FlutterwaveSamples.Transaction(reference: "hp-OTHER"),
-            "currency" => FlutterwaveSamples.Transaction(currency: "EUR"),
-            _ => FlutterwaveSamples.Transaction(id: null),
+            AnswerFault.Reference => FlutterwaveSamples.Transaction(reference: "hp-OTHER"),
+            AnswerFault.Currency => FlutterwaveSamples.Transaction(currency: "EUR"),
+            AnswerFault.Id => FlutterwaveSamples.Transaction(id: null),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "The fault is not covered."),
         };
         var harness = new GatewayHarness();
         Arrange(harness, transaction);
@@ -376,14 +381,17 @@ public sealed class FlutterwaveRefundTests
 
     /// <summary>
     /// A refund that Flutterwave accepted but created as failed or in a state nobody knows is raised, never reported as
-    /// done, and neither the key nor the answer is in the message or the log.
+    /// done. The warning names the parsed status and the transaction, never Flutterwave's word, and neither the key nor
+    /// the answer is in the message or the log.
     /// </summary>
-    /// <param name="status">The status of the refund Flutterwave created.</param>
+    /// <param name="status">The status word of the refund Flutterwave created.</param>
+    /// <param name="parsed">The name of the status the word reads as, which the warning carries.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("failed")]
-    [InlineData("something-new")]
-    public async Task RefundAsync_WhenTheCreatedRefundFailed_RaisesIt(string status)
+    [InlineData("failed", "Failed")]
+    [InlineData("something-new", "Unknown")]
+    [InlineData("COMPLETED", "Unknown")]
+    public async Task RefundAsync_WhenTheCreatedRefundFailed_RaisesIt(string status, string parsed)
     {
         var harness = new GatewayHarness();
         Arrange(harness, created: FlutterwaveSamples.Refunded(status: status));
@@ -394,8 +402,10 @@ public sealed class FlutterwaveRefundTests
         Assert.Equal(FlutterwaveFailureKind.RefundNotDone, ex.Kind);
         Assert.DoesNotContain(GatewayHarness.SecretKey, ex.Message, StringComparison.Ordinal);
         var warning = Assert.Single(harness.Logger.Entries, e => e.Level == LogLevel.Warning);
+        Assert.Contains(parsed, warning.Message, StringComparison.Ordinal);
+        Assert.Contains(FlutterwaveSamples.TransactionId.ToString(), warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(GatewayHarness.SecretKey, warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("something-new", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(status, warning.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

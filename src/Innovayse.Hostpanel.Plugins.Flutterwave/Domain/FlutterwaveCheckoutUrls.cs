@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 /// <summary>
@@ -14,24 +12,25 @@ internal static class FlutterwaveCheckoutUrls
     public const string RootDomain = "flutterwave.com";
 
     /// <summary>
-    /// Tells whether an address is an <c>https</c> page of Flutterwave's domain.
+    /// Checks an address and writes it in its canonical form, which is what the payer is sent to and what was checked.
     /// </summary>
     /// <param name="url">The address to check; may be <see langword="null"/>, which is never a checkout.</param>
     /// <returns>
-    /// <see langword="true"/> when the address is absolute, <c>https</c> on the default port, carries no credentials
-    /// and names <see cref="RootDomain"/> or a subdomain of it.
+    /// The canonical absolute address when it is <c>https</c> on the default port, carries no credentials and names
+    /// <see cref="RootDomain"/> or a subdomain of it; otherwise <see langword="null"/>.
     /// </returns>
-    public static bool IsFlutterwave([NotNullWhen(true)] string? url)
+    public static string? Canonical(string? url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
             || !uri.IsDefaultPort
             || !string.IsNullOrEmpty(uri.UserInfo))
         {
-            return false;
+            return null;
         }
 
-        return string.Equals(uri.IdnHost, RootDomain, StringComparison.OrdinalIgnoreCase)
+        var onFlutterwave = string.Equals(uri.IdnHost, RootDomain, StringComparison.OrdinalIgnoreCase)
             || uri.IdnHost.EndsWith("." + RootDomain, StringComparison.OrdinalIgnoreCase);
+        return onFlutterwave ? uri.AbsoluteUri : null;
     }
 }

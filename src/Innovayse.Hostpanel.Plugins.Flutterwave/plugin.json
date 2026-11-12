@@ -35,8 +35,8 @@
       "default": "test",
       "description": "setting.mode.help",
       "options": [
-        { "value": "test", "label": "Test (no real money)" },
-        { "value": "live", "label": "Live (real money)" }
+        { "value": "test", "label": "setting.mode.test" },
+        { "value": "live", "label": "setting.mode.live" }
       ]
     },
     {
@@ -78,6 +78,8 @@
       "setting.secretKey.help": "The secret key from Flutterwave, Settings, API keys. A test key starts with FLWSECK_TEST- and a live key with FLWSECK-; the key must match the mode.",
       "setting.mode": "Mode",
       "setting.mode.help": "Test accepts only a test secret key and moves no money. Switch to Live only with a live secret key.",
+      "setting.mode.test": "Test (no real money)",
+      "setting.mode.live": "Live (real money)",
       "setting.currency": "Currency",
       "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Flutterwave.",
       "setting.customerEmail": "Customer e-mail",
@@ -88,6 +90,8 @@
       "setting.secretKey.help": "Секретный ключ из Flutterwave, Settings, API keys. Тестовый ключ начинается с FLWSECK_TEST-, боевой с FLWSECK-; ключ должен соответствовать режиму.",
       "setting.mode": "Режим",
       "setting.mode.help": "Test принимает только тестовый секретный ключ и не двигает деньги. Переключайтесь на Live только с боевым секретным ключом.",
+      "setting.mode.test": "Тест (без реальных денег)",
+      "setting.mode.live": "Боевой (реальные деньги)",
       "setting.currency": "Валюта",
       "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Flutterwave.",
       "setting.customerEmail": "E-mail покупателя",
@@ -98,6 +102,8 @@
       "setting.secretKey.help": "Flutterwave-ի գաղտնի բանալին՝ Settings, API keys բաժնից։ Փորձնական բանալին սկսվում է FLWSECK_TEST-ով, իրականը՝ FLWSECK-ով. բանալին պետք է համապատասխանի ռեժիմին։",
       "setting.mode": "Ռեժիմ",
       "setting.mode.help": "Test ռեժիմն ընդունում է միայն փորձնական գաղտնի բանալի և գումար չի տեղափոխում։ Live անցեք միայն իրական գաղտնի բանալիով։",
+      "setting.mode.test": "Փորձնական (առանց իրական գումարի)",
+      "setting.mode.live": "Աշխատանքային (իրական գումարով)",
       "setting.currency": "Արժույթ",
       "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Flutterwave չի առաջարկվում։",
       "setting.customerEmail": "Հաճախորդի e-mail",

@@ -12,9 +12,10 @@ internal static class FlutterwaveSamples
     public const string OrderNumber = "INV-1001";
 
     /// <summary>
-    /// The <c>tx_ref</c> the plugin issues for <see cref="OrderNumber"/>; the gateway order id of the samples.
+    /// The <c>tx_ref</c> the plugin issues for <see cref="OrderNumber"/> at <see cref="StartedAt"/>; the gateway order
+    /// id of the samples.
     /// </summary>
-    public const string Reference = "hp-INV-1001";
+    public const string Reference = "hp-INV-1001-20261112031500";
 
     /// <summary>
     /// Flutterwave's own transaction id used by the samples.
@@ -60,6 +61,11 @@ internal static class FlutterwaveSamples
     /// The path that refunds the sample transaction.
     /// </summary>
     public const string RefundPath = "/v3/transactions/3091255/refund";
+
+    /// <summary>
+    /// The time the sample session starts, which the reference of the samples carries.
+    /// </summary>
+    public static readonly DateTimeOffset StartedAt = new(2026, 11, 12, 3, 15, 0, TimeSpan.Zero);
 
     /// <summary>
     /// Builds the answer to creating a hosted payment.
@@ -173,6 +179,17 @@ internal static class FlutterwaveSamples
         return "{\"status\":\"success\",\"message\":\"Transaction refund initiated\",\"data\":{\"id\":" + id
             + ",\"tx_id\":" + TransactionId + ",\"flw_ref\":\"URF_1577867664541_3572735\",\"amount_refunded\":"
             + amount + ",\"status\":\"" + status + "\",\"destination\":\"payment_source\"}}";
+    }
+
+    /// <summary>
+    /// Pads a JSON document with trailing white space, which JSON allows, up to an exact length.
+    /// </summary>
+    /// <param name="json">The document.</param>
+    /// <param name="length">The length of the result in characters, at least the document's own.</param>
+    /// <returns>The padded document.</returns>
+    public static string PadTo(string json, int length)
+    {
+        return json + new string(' ', length - json.Length);
     }
 
     /// <summary>

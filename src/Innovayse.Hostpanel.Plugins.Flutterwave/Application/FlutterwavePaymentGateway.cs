@@ -19,9 +19,10 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Application;
 /// </para>
 /// <para>
 /// Payments settle only through that status call, which the host polls and which always reads Flutterwave's own state;
-/// the plugin takes no webhook and trusts nothing the payer's return address carries. It does not implement
-/// <see cref="IPaymentCancelPlugin"/>: an unpaid payment link needs no call. Configured from the admin Integrations
-/// page through the <c>integration:flutterwave:*</c> settings.
+/// the plugin takes no webhook and trusts nothing the payer's return address carries. The payment link is asked to
+/// close after <see cref="FlutterwaveSessions.LifetimeMinutes"/> minutes, and a payment that is still unpaid once that
+/// session is over is declined. It does not implement <see cref="IPaymentCancelPlugin"/>: an unpaid payment link needs
+/// no call. Configured from the admin Integrations page through the <c>integration:flutterwave:*</c> settings.
 /// </para>
 /// </summary>
 public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlugin
@@ -57,6 +58,12 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     private readonly HttpClient _http;
 
     /// <summary>
+    /// The clock the session start of a new payment is read from, the age of a session is measured on, and the request
+    /// timeout of every call runs on.
+    /// </summary>
+    private readonly TimeProvider _time;
+
+    /// <summary>
     /// Initializes the gateway; called by the plugin activator through its public constructor.
     /// </summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
@@ -66,36 +73,49 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
         IConfiguration configuration,
         ILogger<FlutterwavePaymentGateway> logger,
         IHttpClientFactory httpClientFactory)
-        : this(configuration, logger, httpClientFactory.CreateClient(PluginId))
+        : this(configuration, logger, httpClientFactory, TimeProvider.System)
     {
     }
 
     /// <summary>
-    /// Test seam: initializes the gateway with an explicit HTTP client. Internal on purpose, so the activator only ever
-    /// sees the factory constructor (a bare <see cref="HttpClient"/> is not registered for injection).
+    /// Initializes the gateway with the clock it runs on. Internal on purpose, so the activator only ever sees the
+    /// constructor that takes the system clock; tests drive the clock.
     /// </summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
-    /// <param name="httpClient">HTTP client used for Flutterwave calls.</param>
+    /// <param name="httpClientFactory">Factory for the outbound HTTP client.</param>
+    /// <param name="time">The clock sessions are dated and timed on.</param>
     internal FlutterwavePaymentGateway(
         IConfiguration configuration,
         ILogger<FlutterwavePaymentGateway> logger,
-        HttpClient httpClient)
+        IHttpClientFactory httpClientFactory,
+        TimeProvider time)
         : base(PluginId, configuration, logger)
     {
+        ArgumentNullException.ThrowIfNull(httpClientFactory);
+        ArgumentNullException.ThrowIfNull(time);
+
         _logger = logger;
-        _http = httpClient;
+        _http = httpClientFactory.CreateClient(PluginId);
+        _time = time;
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">
+    /// The currency setting names a currency this plugin does not charge in.
+    /// </exception>
     public string CurrencyCode => ConfiguredCurrency().Numeric;
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">
     /// The return address is not an absolute https address, or the order number cannot be used as a reference.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
     /// <exception cref="InvalidOperationException">
     /// A setting is missing or wrong, or the address Flutterwave returned for the payer is not a Flutterwave page.
+    /// </exception>
+    /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
+    /// Flutterwave refused the call or could not be reached.
     /// </exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
@@ -108,37 +128,41 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
             throw new ArgumentException("The return URL must be an absolute https address.", nameof(instruction));
         }
 
-        var reference = FlutterwaveReferences.ForPayment(instruction.OrderNumber);
+        var reference = FlutterwaveReferences.ForPayment(instruction.OrderNumber, _time.GetUtcNow());
         var currency = ConfiguredCurrency();
         var customerEmail = ConfiguredCustomerEmail();
         var link = await CreateClient().CreatePaymentAsync(instruction, reference, currency, customerEmail, ct);
 
-        // The payer is sent to whatever address Flutterwave names; only a Flutterwave page may be handed to the host.
-        if (!FlutterwaveCheckoutUrls.IsFlutterwave(link))
-        {
-            throw new InvalidOperationException(
+        // The payer is sent to whatever address Flutterwave names; only a Flutterwave page may be handed to the host,
+        // and in the canonical form that was checked.
+        var checkout = FlutterwaveCheckoutUrls.Canonical(link)
+            ?? throw new InvalidOperationException(
                 "Flutterwave: the checkout address is not a Flutterwave page, so the payer is not sent to it.");
-        }
-
-        return new PaymentSession(reference, link);
+        return new PaymentSession(reference, checkout);
     }
 
     /// <inheritdoc/>
     /// <remarks>
     /// A payment is paid only when Flutterwave calls it successful and names the requested <c>tx_ref</c>, the
     /// configured currency and a positive amount that is a whole number of minor units; a successful answer that fails
-    /// any of these stays pending and a warning is logged. Every other answer is pending too, and a reference
-    /// Flutterwave knows no transaction for is never declined: a payment link the payer has not tried yet has no
-    /// transaction, so declining it would let the host open a second session while the first can still be paid. An
-    /// outage is raised, so the host asks again.
+    /// any of these stays pending and a warning is logged. Every other answer is pending while the session the
+    /// reference carries is open, because the payer may still pay or retry on the same page. Once that session is over
+    /// (<see cref="FlutterwaveSessions.IsOver"/>), a reference Flutterwave knows no transaction for and a failed
+    /// transaction are declined, which is what the SDK means by a session unknown to the gateway. An outage is raised,
+    /// so the host asks again.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
+    /// Flutterwave refused the call or could not be reached.
+    /// </exception>
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
 
         var currency = ConfiguredCurrency();
         var transaction = await CreateClient().FindTransactionAsync(gatewayOrderId, ct);
-        var reading = FlutterwaveTransactionStatusMapper.Map(transaction, gatewayOrderId, currency);
+        var reading = FlutterwaveTransactionStatusMapper.Map(transaction, gatewayOrderId, currency, _time.GetUtcNow());
         if (reading.PaidAnswerUnusable)
         {
             _logger.LogWarning(
@@ -155,6 +179,15 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// This overload carries no refund id, so it cannot tell a retry from a new refund and always makes one. The host
     /// calls <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is not above zero.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A setting is missing or wrong, the transaction is unknown, is not the one asked for, holds no paid amount, would
+    /// be refunded for more than it holds, or its refunds cannot be read exactly.
+    /// </exception>
+    /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
+    /// Flutterwave refused the call or could not be reached.
+    /// </exception>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
         return RefundCoreAsync(gatewayOrderId, amountMinor, null, 0, ct);
@@ -168,6 +201,17 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// another; failing that, a refunded total that already covers <see cref="RefundInstruction.AlreadyRefundedMinor"/>
     /// plus this amount means the refund happened. A refund list that cannot be read exactly sends nothing.
     /// </remarks>
+    /// <exception cref="ArgumentException">The gateway order id or the refund id is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The amount is not above zero, or the amount already refunded is negative.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A setting is missing or wrong, the transaction is unknown, is not the one asked for, holds no paid amount, would
+    /// be refunded for more than it holds, or its refunds cannot be read exactly.
+    /// </exception>
+    /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
+    /// Flutterwave refused the call or could not be reached.
+    /// </exception>
     public async Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
@@ -200,6 +244,9 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <exception cref="InvalidOperationException">
     /// The transaction is unknown, is not the one asked for, holds no paid amount, would be refunded for more than it
     /// holds, or its refunds cannot be read exactly.
+    /// </exception>
+    /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
+    /// Flutterwave refused the call or could not be reached.
     /// </exception>
     private async Task<string> RefundCoreAsync(
         string gatewayOrderId,
@@ -278,11 +325,12 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
                 + $"{FlutterwaveApiKeys.TestPrefix} and a live key with {FlutterwaveApiKeys.LivePrefix}.");
         }
 
-        return new FlutterwaveApiClient(_http, new FlutterwaveClientOptions(mode, secretKey), _logger);
+        return new FlutterwaveApiClient(_http, new FlutterwaveClientOptions(secretKey), _logger, _time);
     }
 
     /// <summary>
-    /// Reads the <c>mode</c> setting; an empty one means test, so a half-configured plugin moves no real money.
+    /// Reads the <c>mode</c> setting; an empty one means test, so a half-configured plugin moves no real money. The
+    /// value is matched exactly: it is one of the values the manifest offers, so anything else is a mistake.
     /// </summary>
     /// <returns>The mode.</returns>
     /// <exception cref="InvalidOperationException">
@@ -290,13 +338,13 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// </exception>
     private FlutterwaveMode ConfiguredMode()
     {
-        var raw = GetConfig(FlutterwaveConfigKeys.Mode)?.Trim();
-        if (string.IsNullOrEmpty(raw))
+        var raw = GetConfig(FlutterwaveConfigKeys.Mode);
+        if (string.IsNullOrWhiteSpace(raw))
         {
             return FlutterwaveMode.Test;
         }
 
-        return raw.ToLowerInvariant() switch
+        return raw switch
         {
             TestModeName => FlutterwaveMode.Test,
             LiveModeName => FlutterwaveMode.Live,
@@ -307,7 +355,8 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <summary>
-    /// Reads the <c>currency</c> setting, defaulting to US dollars.
+    /// Reads the <c>currency</c> setting, defaulting to US dollars. The code is matched exactly, as the manifest offers
+    /// it.
     /// </summary>
     /// <returns>The currency.</returns>
     /// <exception cref="InvalidOperationException">
@@ -316,7 +365,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     private FlutterwaveCurrency ConfiguredCurrency()
     {
         var raw = GetConfig(FlutterwaveConfigKeys.Currency);
-        var alpha = string.IsNullOrWhiteSpace(raw) ? DefaultCurrency : raw.Trim();
+        var alpha = string.IsNullOrWhiteSpace(raw) ? DefaultCurrency : raw;
         return FlutterwaveCurrencies.FromAlpha(alpha)
             ?? throw new InvalidOperationException($"Flutterwave: '{alpha}' is not a currency this plugin charges in.");
     }

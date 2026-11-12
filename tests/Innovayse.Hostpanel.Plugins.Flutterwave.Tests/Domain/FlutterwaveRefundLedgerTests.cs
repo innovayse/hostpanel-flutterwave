@@ -1,6 +1,7 @@
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support;
+using Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Domain;
 
@@ -31,13 +32,13 @@ public sealed class FlutterwaveRefundLedgerTests
     /// <param name="id">The refund id.</param>
     /// <param name="amount">The refunded amount in dollars.</param>
     /// <param name="comment">The comment on the refund.</param>
-    /// <param name="status">The status word.</param>
+    /// <param name="status">The parsed status.</param>
     /// <returns>The refund.</returns>
     private static FlutterwaveRefund Refund(
         long id,
         decimal amount,
         string? comment = null,
-        string status = "completed")
+        FlutterwaveRefundStatus status = FlutterwaveRefundStatus.Completed)
     {
         return new FlutterwaveRefund(id, Transaction, status, amount, comment);
     }
@@ -75,28 +76,43 @@ public sealed class FlutterwaveRefundLedgerTests
     }
 
     /// <summary>
-    /// Every status that moved money back or has it on its way is accepted; failed and unknown are not.
+    /// Every status that moved money back or has it on its way is accepted; failed and unknown are not, and the table
+    /// names every status there is.
     /// </summary>
-    /// <param name="word">The status word.</param>
-    /// <param name="accepted">Whether the status counts as money gone back.</param>
-    [Theory]
-    [InlineData("completed", true)]
-    [InlineData("completed-bank-transfer", true)]
-    [InlineData("completed-momo", true)]
-    [InlineData("completed-mpgs", true)]
-    [InlineData("completed-offline", true)]
-    [InlineData("completed-preauth", true)]
-    [InlineData("pending-momo", true)]
-    [InlineData("pending-bank-transfer", true)]
-    [InlineData("pending-mpgs", true)]
-    [InlineData("processing", true)]
-    [InlineData("failed", false)]
-    [InlineData("something-new", false)]
-    public void IsAccepted_WithAnyStatus_CountsOnlyMoneyThatWentBack(string word, bool accepted)
+    [Fact]
+    public void IsAccepted_WithAnyStatus_CountsOnlyMoneyThatWentBack()
     {
-        var status = FlutterwaveWire.Parse(word, FlutterwaveRefundStatus.Unknown);
+        (FlutterwaveRefundStatus Status, bool Accepted)[] expected =
+        [
+            (FlutterwaveRefundStatus.Unknown, false),
+            (FlutterwaveRefundStatus.Completed, true),
+            (FlutterwaveRefundStatus.CompletedBankTransfer, true),
+            (FlutterwaveRefundStatus.CompletedMomo, true),
+            (FlutterwaveRefundStatus.CompletedMpgs, true),
+            (FlutterwaveRefundStatus.CompletedOffline, true),
+            (FlutterwaveRefundStatus.CompletedPreauth, true),
+            (FlutterwaveRefundStatus.PendingMomo, true),
+            (FlutterwaveRefundStatus.PendingBankTransfer, true),
+            (FlutterwaveRefundStatus.PendingMpgs, true),
+            (FlutterwaveRefundStatus.Processing, true),
+            (FlutterwaveRefundStatus.Failed, false),
+        ];
 
-        Assert.Equal(accepted, FlutterwaveRefundLedger.IsAccepted(status));
+        Assert.Equal(Enum.GetValues<FlutterwaveRefundStatus>().Length, expected.Length);
+        foreach (var (status, accepted) in expected)
+        {
+            Assert.Equal(accepted, FlutterwaveRefundLedger.IsAccepted(status));
+        }
+    }
+
+    /// <summary>
+    /// A status nobody defined is refused rather than answered, so a new member can never be accepted by accident.
+    /// </summary>
+    [Fact]
+    public void IsAccepted_WithAnUndefinedStatus_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => FlutterwaveRefundLedger.IsAccepted((FlutterwaveRefundStatus)99));
     }
 
     /// <summary>
@@ -148,7 +164,7 @@ public sealed class FlutterwaveRefundLedgerTests
     [Fact]
     public void Read_WhenTheRefundFailed_IgnoresIt()
     {
-        var history = Read(Refund(11, 2.50m, FlutterwaveSamples.RefundComment, "failed"));
+        var history = Read(Refund(11, 2.50m, FlutterwaveSamples.RefundComment, FlutterwaveRefundStatus.Failed));
 
         Assert.Null(history.EarlierRefundId);
         Assert.Equal((Int128)0, history.RefundedMinor);
@@ -160,7 +176,8 @@ public sealed class FlutterwaveRefundLedgerTests
     [Fact]
     public void Read_WhenRefundsBelongToAnotherTransaction_IgnoresThem()
     {
-        var other = new FlutterwaveRefund(20, Transaction + 1, "completed", 2.50m, FlutterwaveSamples.RefundComment);
+        var other = new FlutterwaveRefund(
+            20, Transaction + 1, FlutterwaveRefundStatus.Completed, 2.50m, FlutterwaveSamples.RefundComment);
 
         var history = Read(other);
 
@@ -188,8 +205,7 @@ public sealed class FlutterwaveRefundLedgerTests
     [Fact]
     public void Read_LeavesARefundNew_WhenTheTotalIsOneMinorUnitShort()
     {
-        var history = FlutterwaveRefundLedger.Read(
-            [Refund(10, 3.99m)], Transaction, Dollar, HostRefundId, 150, 250);
+        var history = FlutterwaveRefundLedger.Read([Refund(10, 3.99m)], Transaction, Dollar, HostRefundId, 150, 250);
 
         Assert.Null(history.EarlierRefundId);
         Assert.Equal((Int128)399, history.RefundedMinor);
@@ -212,22 +228,24 @@ public sealed class FlutterwaveRefundLedgerTests
     /// A refund that names no transaction, no id, no readable amount or a status nobody knows makes the whole list
     /// unreadable, so nothing is sent on top of it.
     /// </summary>
-    /// <param name="problem">Which part of the refund is unreadable.</param>
+    /// <param name="fault">Which part of the refund is unreadable.</param>
     [Theory]
-    [InlineData("transaction")]
-    [InlineData("id")]
-    [InlineData("amount")]
-    [InlineData("fraction")]
-    [InlineData("status")]
-    public void Read_WhenARefundIsUnreadable_Throws(string problem)
+    [InlineData(RefundFault.Transaction)]
+    [InlineData(RefundFault.Id)]
+    [InlineData(RefundFault.Amount)]
+    [InlineData(RefundFault.Fraction)]
+    [InlineData(RefundFault.Status)]
+    public void Read_WhenARefundIsUnreadable_Throws(RefundFault fault)
     {
-        var refund = problem switch
+        const FlutterwaveRefundStatus done = FlutterwaveRefundStatus.Completed;
+        var refund = fault switch
         {
-            "transaction" => new FlutterwaveRefund(10, null, "completed", 2.50m, null),
-            "id" => new FlutterwaveRefund(null, Transaction, "completed", 2.50m, null),
-            "amount" => new FlutterwaveRefund(10, Transaction, "completed", null, null),
-            "fraction" => new FlutterwaveRefund(10, Transaction, "completed", 2.505m, null),
-            _ => new FlutterwaveRefund(10, Transaction, "something-new", 2.50m, null),
+            RefundFault.Transaction => new FlutterwaveRefund(10, null, done, 2.50m, null),
+            RefundFault.Id => new FlutterwaveRefund(null, Transaction, done, 2.50m, null),
+            RefundFault.Amount => new FlutterwaveRefund(10, Transaction, done, null, null),
+            RefundFault.Fraction => new FlutterwaveRefund(10, Transaction, done, 2.505m, null),
+            RefundFault.Status => new FlutterwaveRefund(10, Transaction, FlutterwaveRefundStatus.Unknown, 2.50m, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "The fault is not defined."),
         };
 
         Assert.Throws<InvalidOperationException>(() => Read(refund));

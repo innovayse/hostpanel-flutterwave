@@ -31,10 +31,12 @@ internal static class FlutterwaveCurrencies
     /// <summary>
     /// Finds a currency by its alphabetic code.
     /// </summary>
-    /// <param name="alpha">The code, in any case; may be <see langword="null"/>.</param>
+    /// <param name="alpha">
+    /// The code exactly as the setting offers it, in capital letters; may be <see langword="null"/>.
+    /// </param>
     /// <returns>The currency, or <see langword="null"/> when this plugin does not charge in it.</returns>
     public static FlutterwaveCurrency? FromAlpha(string? alpha)
     {
-        return Supported.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.OrdinalIgnoreCase));
+        return Supported.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.Ordinal));
     }
 }

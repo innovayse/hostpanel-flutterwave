@@ -62,9 +62,24 @@ internal static class FlutterwaveRefundLedger
     /// </summary>
     /// <param name="status">The parsed refund status.</param>
     /// <returns><see langword="true"/> for every status except failed and unknown.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="status"/> is not a defined status.</exception>
     public static bool IsAccepted(FlutterwaveRefundStatus status)
     {
-        return status is not (FlutterwaveRefundStatus.Unknown or FlutterwaveRefundStatus.Failed);
+        return status switch
+        {
+            FlutterwaveRefundStatus.Unknown or FlutterwaveRefundStatus.Failed => false,
+            FlutterwaveRefundStatus.Completed
+                or FlutterwaveRefundStatus.CompletedBankTransfer
+                or FlutterwaveRefundStatus.CompletedMomo
+                or FlutterwaveRefundStatus.CompletedMpgs
+                or FlutterwaveRefundStatus.CompletedOffline
+                or FlutterwaveRefundStatus.CompletedPreauth
+                or FlutterwaveRefundStatus.PendingMomo
+                or FlutterwaveRefundStatus.PendingBankTransfer
+                or FlutterwaveRefundStatus.PendingMpgs
+                or FlutterwaveRefundStatus.Processing => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, "The status is not a defined status."),
+        };
     }
 
     /// <summary>
@@ -100,13 +115,12 @@ internal static class FlutterwaveRefundLedger
                 throw Unreadable();
             }
 
-            var status = FlutterwaveWire.Parse(refund.Status, FlutterwaveRefundStatus.Unknown);
-            if (owner != transactionId || status == FlutterwaveRefundStatus.Failed)
+            if (owner != transactionId || refund.Status == FlutterwaveRefundStatus.Failed)
             {
                 continue;
             }
 
-            if (!IsAccepted(status)
+            if (!IsAccepted(refund.Status)
                 || refund.Id is not { } id
                 || FlutterwaveAmounts.ToMinor(refund.Amount, currency) is not { } minor)
             {

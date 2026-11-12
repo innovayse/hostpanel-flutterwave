@@ -25,16 +25,15 @@ internal static class FlutterwaveApiKeys
     /// <param name="mode">The configured mode.</param>
     /// <param name="secretKey">The secret key.</param>
     /// <returns><see langword="true"/> only when the key's prefix names the environment of the mode.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
     public static bool Suits(FlutterwaveMode mode, string secretKey)
     {
         var prefix = mode switch
         {
             FlutterwaveMode.Test => TestPrefix,
             FlutterwaveMode.Live => LivePrefix,
-            _ => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "The mode is not a defined mode."),
         };
-        return prefix is not null
-            && secretKey.Length > prefix.Length
-            && secretKey.StartsWith(prefix, StringComparison.Ordinal);
+        return secretKey.Length > prefix.Length && secretKey.StartsWith(prefix, StringComparison.Ordinal);
     }
 }

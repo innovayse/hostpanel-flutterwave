@@ -19,11 +19,13 @@ internal sealed record FlutterwaveTransactionWire(
     [property: JsonPropertyName("amount")] decimal? Amount)
 {
     /// <summary>
-    /// Converts the wire transaction into the plugin's own transaction.
+    /// Converts the wire transaction into the plugin's own transaction, reading the status word into its enum here so
+    /// only the parsed value travels on.
     /// </summary>
     /// <returns>The transaction.</returns>
     public FlutterwaveTransaction ToDomain()
     {
-        return new FlutterwaveTransaction(Id, Reference, Status, Currency, Amount);
+        return new FlutterwaveTransaction(
+            Id, Reference, FlutterwaveStatusWords.ParseTransaction(Status), Currency, Amount);
     }
 }

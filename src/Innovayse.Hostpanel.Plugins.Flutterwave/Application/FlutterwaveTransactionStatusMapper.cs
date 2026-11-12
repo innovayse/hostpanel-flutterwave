@@ -8,29 +8,44 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Application;
 
 /// <summary>
 /// Turns what Flutterwave says about a transaction into the status the host understands. Every status handed to the
-/// host is built here, and this is the one place that decides whether a successful answer can be trusted.
+/// host is built here, and this is the one place that decides whether a successful answer can be trusted and whether a
+/// payment that has not succeeded is lost.
 /// </summary>
 internal static class FlutterwaveTransactionStatusMapper
 {
     /// <summary>
-    /// Maps a transaction. A transaction is paid only when <see cref="Paid"/> accepts the answer; everything else is
-    /// pending, never declined: a failed attempt can be retried on the same checkout page, and a payment link nobody
-    /// has tried yet has no transaction at all, so neither says the payer will not pay.
+    /// The raw status reported for a reference Flutterwave knows no transaction for.
+    /// </summary>
+    public const string NotFoundRawStatus = "NotFound";
+
+    /// <summary>
+    /// Maps a transaction. A transaction is paid only when <see cref="Paid"/> accepts the answer. Anything else is
+    /// pending while the session is open, because the payer may still pay or retry on the same checkout page: a payment
+    /// link nobody has tried yet has no transaction, and a failed attempt can be retried. Once the session is over
+    /// (<see cref="FlutterwaveSessions.IsOver"/>), a reference with no transaction and a failed transaction are
+    /// declined. A successful answer that cannot be trusted and a status nobody knows are never declined: they say
+    /// nothing about the payer giving up.
     /// </summary>
     /// <param name="transaction">
     /// The transaction as Flutterwave reports it, or <see langword="null"/> when it knows none.
     /// </param>
     /// <param name="requestedReference">The <c>tx_ref</c> the host asked about.</param>
     /// <param name="currency">The currency this plugin is configured to charge in.</param>
+    /// <param name="now">The current time, which the session start in the reference is measured against.</param>
     /// <returns>The status for the host, and whether a successful answer was kept pending.</returns>
     public static FlutterwaveStatusReading Map(
         FlutterwaveTransaction? transaction,
         string requestedReference,
-        FlutterwaveCurrency currency)
+        FlutterwaveCurrency currency,
+        DateTimeOffset now)
     {
+        // A reference that carries no session start cannot be shown to be over, so it is never declined.
+        var sessionOver = FlutterwaveReferences.StartedAt(requestedReference) is { } startedAt
+            && FlutterwaveSessions.IsOver(startedAt, now);
+
         if (transaction is null)
         {
-            return new FlutterwaveStatusReading(Pending(null));
+            return new FlutterwaveStatusReading(Closed(sessionOver, NotFoundRawStatus));
         }
 
         if (Paid(transaction, requestedReference, currency) is { } paid)
@@ -39,13 +54,21 @@ internal static class FlutterwaveTransactionStatusMapper
                 new GatewayPaymentStatus(
                     GatewayPaymentState.Paid,
                     paid.TransactionId.ToString(CultureInfo.InvariantCulture),
-                    transaction.Status,
+                    transaction.Status.ToString(),
                     paid.AmountMinor,
                     currency.Numeric));
         }
 
-        var successful = IsSuccessful(transaction);
-        return new FlutterwaveStatusReading(Pending(transaction.Status), PaidAnswerUnusable: successful);
+        var rawStatus = transaction.Status.ToString();
+        if (transaction.Status == FlutterwaveTransactionStatus.Failed)
+        {
+            return new FlutterwaveStatusReading(Closed(sessionOver, rawStatus));
+        }
+
+        var successful = transaction.Status == FlutterwaveTransactionStatus.Successful;
+        return new FlutterwaveStatusReading(
+            new GatewayPaymentStatus(GatewayPaymentState.Pending, null, rawStatus),
+            PaidAnswerUnusable: successful);
     }
 
     /// <summary>
@@ -64,7 +87,7 @@ internal static class FlutterwaveTransactionStatusMapper
         FlutterwaveCurrency currency)
     {
         var matches = string.Equals(transaction.Reference, requestedReference, StringComparison.Ordinal)
-            && string.Equals(transaction.CurrencyCode, currency.Alpha, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(transaction.CurrencyCode, currency.Alpha, StringComparison.Ordinal);
         return matches && transaction.Id is > 0 ? transaction.Id : null;
     }
 
@@ -83,7 +106,7 @@ internal static class FlutterwaveTransactionStatusMapper
         string requestedReference,
         FlutterwaveCurrency currency)
     {
-        if (IsSuccessful(transaction)
+        if (transaction.Status == FlutterwaveTransactionStatus.Successful
             && TransactionIdOf(transaction, requestedReference, currency) is { } id
             && FlutterwaveAmounts.ToMinor(transaction.Amount, currency) is { } minor)
         {
@@ -94,23 +117,14 @@ internal static class FlutterwaveTransactionStatusMapper
     }
 
     /// <summary>
-    /// Tells whether Flutterwave calls a transaction successful.
+    /// Builds the status of a payment that has not succeeded: declined once its session is over, pending before.
     /// </summary>
-    /// <param name="transaction">The transaction as Flutterwave reports it.</param>
-    /// <returns><see langword="true"/> for the <c>successful</c> status.</returns>
-    private static bool IsSuccessful(FlutterwaveTransaction transaction)
+    /// <param name="sessionOver">Whether the session of the payment is over.</param>
+    /// <param name="rawStatus">The raw status for diagnostics.</param>
+    /// <returns>The status, which hands the host no transaction id and no amount.</returns>
+    private static GatewayPaymentStatus Closed(bool sessionOver, string rawStatus)
     {
-        return FlutterwaveWire.Parse(transaction.Status, FlutterwaveTransactionStatus.Unknown)
-            == FlutterwaveTransactionStatus.Successful;
-    }
-
-    /// <summary>
-    /// Builds a pending status that hands the host no transaction id and no amount.
-    /// </summary>
-    /// <param name="rawStatus">The raw status for diagnostics, or <see langword="null"/> when there is none.</param>
-    /// <returns>The status.</returns>
-    private static GatewayPaymentStatus Pending(string? rawStatus)
-    {
-        return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, rawStatus);
+        var state = sessionOver ? GatewayPaymentState.Declined : GatewayPaymentState.Pending;
+        return new GatewayPaymentStatus(state, null, rawStatus);
     }
 }

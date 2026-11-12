@@ -1,8 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 
 /// <summary>
-/// Why a call to Flutterwave failed, so a caller can tell a refusal from an outage, an unknown transaction, an
-/// unreadable answer and a refund that did not happen. Values start at 1.
+/// Why a call to Flutterwave failed, so a caller can tell a refusal from a rate limit, an outage, an unknown
+/// transaction, an unreadable answer, an answer from another address and a refund that did not happen. Values start at
+/// 1 and are never renumbered.
 /// </summary>
 internal enum FlutterwaveFailureKind
 {
@@ -42,4 +43,20 @@ internal enum FlutterwaveFailureKind
     /// know, so no money is known to go back.
     /// </summary>
     RefundNotDone = 7,
+
+    /// <summary>
+    /// Flutterwave asked the plugin to slow down (HTTP 429); the call may be repeated later.
+    /// </summary>
+    RateLimited = 8,
+
+    /// <summary>
+    /// Flutterwave failed on its side (HTTP 5xx); the call may be repeated later.
+    /// </summary>
+    ServerError = 9,
+
+    /// <summary>
+    /// The answer is a redirect, or did not come from the Flutterwave API address that was called, so it is never read
+    /// or believed.
+    /// </summary>
+    RedirectedAway = 10,
 }

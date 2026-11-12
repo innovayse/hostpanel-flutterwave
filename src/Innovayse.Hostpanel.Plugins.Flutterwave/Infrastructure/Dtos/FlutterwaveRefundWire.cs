@@ -19,11 +19,13 @@ internal sealed record FlutterwaveRefundWire(
     [property: JsonPropertyName("comment")] string? Comment)
 {
     /// <summary>
-    /// Converts the wire refund into the plugin's own refund.
+    /// Converts the wire refund into the plugin's own refund, reading the status word into its enum here so only the
+    /// parsed value travels on.
     /// </summary>
     /// <returns>The refund.</returns>
     public FlutterwaveRefund ToDomain()
     {
-        return new FlutterwaveRefund(Id, TransactionId, Status, AmountRefunded, Comment);
+        return new FlutterwaveRefund(
+            Id, TransactionId, FlutterwaveStatusWords.ParseRefund(Status), AmountRefunded, Comment);
     }
 }

@@ -39,13 +39,15 @@ public sealed class FlutterwaveApiKeysTests
     }
 
     /// <summary>
-    /// A mode nobody defined suits no key at all.
+    /// A mode nobody defined is refused rather than answered: it suits no key and is never taken for a known one.
     /// </summary>
     [Fact]
-    public void Suits_WithAnUndefinedMode_ReturnsFalse()
+    public void Suits_WithAnUndefinedMode_Throws()
     {
-        Assert.False(FlutterwaveApiKeys.Suits((FlutterwaveMode)0, "FLWSECK-0123abcd-X"));
-        Assert.False(FlutterwaveApiKeys.Suits((FlutterwaveMode)0, "FLWSECK_TEST-0123abcd-X"));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => FlutterwaveApiKeys.Suits((FlutterwaveMode)0, "FLWSECK-0123abcd-X"));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => FlutterwaveApiKeys.Suits((FlutterwaveMode)99, "FLWSECK_TEST-0123abcd-X"));
     }
 
     /// <summary>

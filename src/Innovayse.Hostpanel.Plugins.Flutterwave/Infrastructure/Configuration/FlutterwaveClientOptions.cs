@@ -1,30 +1,23 @@
-using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
-
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Configuration;
 
 /// <summary>
-/// The environment and the secret key a <see cref="FlutterwaveApiClient"/> calls Flutterwave with.
+/// The secret key a <see cref="FlutterwaveApiClient"/> calls Flutterwave with. Flutterwave serves test and live from
+/// one address and tells them apart by the key, so the key is all the client needs of the mode; the match between the
+/// two is checked before the client is built.
 /// </summary>
 internal sealed class FlutterwaveClientOptions
 {
     /// <summary>
     /// Initializes the options.
     /// </summary>
-    /// <param name="mode">Which Flutterwave environment the key belongs to.</param>
-    /// <param name="secretKey">The secret key of that environment.</param>
+    /// <param name="secretKey">The secret key of the configured environment.</param>
     /// <exception cref="ArgumentException"><paramref name="secretKey"/> is empty.</exception>
-    public FlutterwaveClientOptions(FlutterwaveMode mode, string secretKey)
+    public FlutterwaveClientOptions(string secretKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secretKey);
 
-        Mode = mode;
         SecretKey = secretKey;
     }
-
-    /// <summary>
-    /// Gets which Flutterwave environment the key belongs to.
-    /// </summary>
-    public FlutterwaveMode Mode { get; }
 
     /// <summary>
     /// Gets the secret key; never written to a log or an exception message.
@@ -37,6 +30,6 @@ internal sealed class FlutterwaveClientOptions
     /// <returns>The description.</returns>
     public override string ToString()
     {
-        return $"FlutterwaveClientOptions {{ Mode = {Mode}, SecretKey = *** }}";
+        return "FlutterwaveClientOptions { SecretKey = *** }";
     }
 }
