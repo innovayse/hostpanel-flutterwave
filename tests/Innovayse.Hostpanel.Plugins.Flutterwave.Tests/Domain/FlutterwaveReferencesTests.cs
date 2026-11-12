@@ -9,6 +9,12 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Domain;
 public sealed class FlutterwaveReferencesTests
 {
     /// <summary>
+    /// The longest reference the plugin sends, in characters: the prefix, an order number of the longest accepted
+    /// length, the separator and the fourteen digit start. The README states this figure.
+    /// </summary>
+    private const int MaxReferenceLength = 78;
+
+    /// <summary>
     /// The reference is the order number behind the plugin prefix, followed by the UTC start of the session to the
     /// second.
     /// </summary>
@@ -32,16 +38,18 @@ public sealed class FlutterwaveReferencesTests
     }
 
     /// <summary>
-    /// The longest accepted order number is accepted.
+    /// The longest accepted order number is accepted, and the reference built from it is the longest one the plugin
+    /// sends.
     /// </summary>
     [Fact]
-    public void ForPayment_WithTheLongestOrderNumber_Accepts()
+    public void ForPayment_WithTheLongestOrderNumber_AcceptsAndBuildsTheLongestReference()
     {
         var orderNumber = new string('a', FlutterwaveReferences.MaxOrderNumberLength);
 
         var reference = FlutterwaveReferences.ForPayment(orderNumber, FlutterwaveSamples.StartedAt);
 
         Assert.Equal(FlutterwaveReferences.Prefix + orderNumber + "-20261112031500", reference);
+        Assert.Equal(MaxReferenceLength, reference.Length);
     }
 
     /// <summary>
