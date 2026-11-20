@@ -6,6 +6,21 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- Setting `payment_options`: the payment methods the checkout page offers, a comma separated list of the names Flutterwave documents, sent as `payment_options`. Each name must be lower case letters, at most 32 characters, at most 20 names, none repeated; anything else is refused before any call. Empty leaves the choice to the Flutterwave dashboard.
+- Settings `checkout_title` and `checkout_logo`: the title and the logo of the checkout page, sent as `customizations.title` and `customizations.logo`. The logo must be one absolute https address with no credentials.
+- English, Russian and Armenian texts for the three new settings.
+- README: why `mode` exists beside the key, why the API client is built per call, why `Language` and `CustomerRef` are not read, the API version note (the plugin stays on v3, Flutterwave has published v4 and announced no plan to retire v3), and the list of what is not implemented and why.
+
+### Changed
+
+- A failed call is classified by the operation and the HTTP status only. The body of a failure is no longer read, so no Flutterwave sentence is compared any more: a 404, or a 400 when verifying by `tx_ref`, means no transaction, and a 400 when listing refunds means no refunds. A 400 on any other call is a refusal.
+- The `customer_email` fallback stays for now, because no released host fills `PaymentInstruction.PayerEmail` yet. It goes away once the host passes the payer e-mail (innovayse/hostpanel#1351).
+- Tests for the request body, the checks of the new settings and the 400 handling.
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed

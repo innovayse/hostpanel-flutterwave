@@ -125,6 +125,11 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
     /// Flutterwave refused the call or could not be reached.
     /// </exception>
+    /// <remarks>
+    /// <see cref="PaymentInstruction.Language"/> and <see cref="PaymentInstruction.CustomerRef"/> are deliberately not
+    /// read: Flutterwave Standard takes no language, the checkout page picks it for the payer, and the customer
+    /// reference belongs to saved payment methods, which this plugin does not offer.
+    /// </remarks>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
@@ -139,14 +144,16 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
         var reference = FlutterwaveReferences.ForPayment(instruction.OrderNumber, _time.GetUtcNow());
         var currency = ConfiguredCurrency();
         var customerEmail = CustomerEmailOf(instruction);
-        var link = await CreateClient().CreatePaymentAsync(instruction, reference, currency, customerEmail, ct);
+        var checkout = ConfiguredCheckout();
+        var link = await CreateClient().CreatePaymentAsync(
+            instruction, reference, currency, customerEmail, checkout, ct);
 
         // The payer is sent to whatever address Flutterwave names; only a Flutterwave page may be handed to the host,
         // and in the canonical form that was checked.
-        var checkout = FlutterwaveCheckoutUrls.Canonical(link)
+        var checkoutUrl = FlutterwaveCheckoutUrls.Canonical(link)
             ?? throw new InvalidOperationException(
                 "Flutterwave: the checkout address is not a Flutterwave page, so the payer is not sent to it.");
-        return new PaymentSession(reference, checkout);
+        return new PaymentSession(reference, checkoutUrl);
     }
 
     /// <inheritdoc/>
@@ -310,7 +317,10 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <summary>
-    /// Gets the low-level client for the plugin's current settings.
+    /// Gets the low-level client for the plugin's current settings. A new client is built on every call and is not
+    /// cached per credential on purpose: it is only the secret key beside the shared HTTP client, so building one costs
+    /// nothing, and reading the key from the settings each time means a key or mode an administrator has just changed
+    /// is used by the very next call, never an old one held in memory.
     /// </summary>
     /// <returns>A configured <see cref="IFlutterwaveApi"/>.</returns>
     /// <exception cref="InvalidOperationException">
@@ -401,6 +411,33 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
             : throw new InvalidOperationException(
                 $"Flutterwave: the payment carries no payer e-mail and the '{FlutterwaveConfigKeys.CustomerEmail}' "
                 + "setting is not a valid e-mail address.");
+    }
+
+    /// <summary>
+    /// Reads the settings that shape the checkout page: the payment methods it offers, its title and its logo. All three
+    /// are optional, and an empty one leaves that part to Flutterwave.
+    /// </summary>
+    /// <returns>The checked settings.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The payment methods are not a list of plain names, or the logo is not one https address.
+    /// </exception>
+    private FlutterwaveCheckoutSettings ConfiguredCheckout()
+    {
+        if (!FlutterwavePaymentOptions.TryNormalize(GetConfig(FlutterwaveConfigKeys.PaymentOptions), out var options))
+        {
+            throw new InvalidOperationException(
+                $"Flutterwave: the '{FlutterwaveConfigKeys.PaymentOptions}' setting must be a comma separated list of "
+                + $"lower case method names, at most {FlutterwavePaymentOptions.MaxOptions}, each without repeats.");
+        }
+
+        if (!FlutterwaveLogoUrls.TryNormalize(GetConfig(FlutterwaveConfigKeys.CheckoutLogo), out var logo))
+        {
+            throw new InvalidOperationException(
+                $"Flutterwave: the '{FlutterwaveConfigKeys.CheckoutLogo}' setting must be one https address.");
+        }
+
+        var title = GetConfig(FlutterwaveConfigKeys.CheckoutTitle)?.Trim();
+        return new FlutterwaveCheckoutSettings(options, string.IsNullOrEmpty(title) ? null : title, logo);
     }
 
     /// <summary>

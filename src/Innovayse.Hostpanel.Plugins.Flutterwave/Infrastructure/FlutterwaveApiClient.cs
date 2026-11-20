@@ -45,18 +45,6 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     private const string SuccessStatus = "success";
 
     /// <summary>
-    /// The start of the sentence Flutterwave answers a verification with when it knows no such transaction. It is
-    /// compared exactly and never copied.
-    /// </summary>
-    private const string NoTransactionMessagePrefix = "No transaction was found";
-
-    /// <summary>
-    /// The sentence Flutterwave's documentation shows as the answer to a refund list that holds nothing. It is compared
-    /// exactly and never copied.
-    /// </summary>
-    private const string NoRefundsMessage = "Error: Refund Id Not Found";
-
-    /// <summary>
     /// The longest one call to Flutterwave may take before it counts as a transport failure.
     /// </summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -104,9 +92,10 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
         string reference,
         FlutterwaveCurrency currency,
         string customerEmail,
+        FlutterwaveCheckoutSettings checkout,
         CancellationToken ct)
     {
-        var body = FlutterwaveRequests.CreatePayment(instruction, reference, currency, customerEmail);
+        var body = FlutterwaveRequests.CreatePayment(instruction, reference, currency, customerEmail, checkout);
         var text = await SendAsync(
             HttpMethod.Post, FlutterwaveEndpoints.Payments, FlutterwaveOperations.CreatePayment, body, ct);
         return Read<FlutterwaveCheckoutWire>(text, FlutterwaveOperations.CreatePayment).Link;
@@ -248,13 +237,12 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
 
             PluginHttp.EnsureFinalHost(response, request.RequestUri!);
             var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
-            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
-                return text;
+                return Encoding.UTF8.GetString(bytes);
             }
 
-            throw Failure(operation, response.StatusCode, text);
+            throw Failure(operation, response.StatusCode);
         }
         catch (PluginHttpException ex)
         {
@@ -302,38 +290,28 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     }
 
     /// <summary>
-    /// Builds the exception for a failure answer. The body is read only to recognise the two sentences Flutterwave uses
-    /// for "nothing there" and is discarded.
+    /// Builds the exception for a failure answer. The body is never read: the kind of failure comes from the operation
+    /// and the HTTP status alone, because Flutterwave sends no error code, only a sentence that is free to change.
     /// </summary>
     /// <param name="operation">What was being done.</param>
     /// <param name="status">The HTTP status.</param>
-    /// <param name="text">The response body text.</param>
     /// <returns>The exception.</returns>
-    private FlutterwaveApiException Failure(string operation, HttpStatusCode status, string text)
+    private FlutterwaveApiException Failure(string operation, HttpStatusCode status)
     {
-        string? message = null;
-        try
-        {
-            message = JsonSerializer.Deserialize<FlutterwaveErrorWire>(text)?.Message;
-        }
-        catch (JsonException)
-        {
-            // An HTML or empty error page: the status alone is reported.
-        }
-
         _logger.LogWarning("Flutterwave {Operation} answered HTTP {Status}", operation, (int)status);
-        return new FlutterwaveApiException(operation, KindOf(status, message), (int)status);
+        return new FlutterwaveApiException(operation, KindOf(operation, status), (int)status);
     }
 
     /// <summary>
-    /// Decides why a failure answer failed. A missing transaction is a 404, or a 400 that says so; an empty refund list
-    /// is a 400 that says so; a 429 and a 5xx are told apart because the call may be repeated later; everything else is
-    /// a refusal. Flutterwave's sentences are compared exactly.
+    /// Decides why a failure answer failed. A 404 means nothing is there. A 400 is Flutterwave's answer for a transaction
+    /// or a refund list it holds nothing for, and the plugin only sends requests it built itself, so on those two
+    /// operations it is read as "nothing there" too and on every other operation as a refusal. A 429 and a 5xx are told
+    /// apart because the call may be repeated later; everything else is a refusal.
     /// </summary>
+    /// <param name="operation">What was being done.</param>
     /// <param name="status">The HTTP status.</param>
-    /// <param name="message">Flutterwave's sentence, or <see langword="null"/> when the body had none.</param>
     /// <returns>The kind of failure.</returns>
-    private static FlutterwaveFailureKind KindOf(HttpStatusCode status, string? message)
+    private static FlutterwaveFailureKind KindOf(string operation, HttpStatusCode status)
     {
         if (status == HttpStatusCode.NotFound)
         {
@@ -350,17 +328,14 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
             return FlutterwaveFailureKind.ServerError;
         }
 
-        if (status == HttpStatusCode.BadRequest && message is not null)
+        if (status == HttpStatusCode.BadRequest)
         {
-            if (message.StartsWith(NoTransactionMessagePrefix, StringComparison.Ordinal))
+            return operation switch
             {
-                return FlutterwaveFailureKind.NotFound;
-            }
-
-            if (string.Equals(message, NoRefundsMessage, StringComparison.Ordinal))
-            {
-                return FlutterwaveFailureKind.NoRefunds;
-            }
+                FlutterwaveOperations.VerifyTransaction => FlutterwaveFailureKind.NotFound,
+                FlutterwaveOperations.ListRefunds => FlutterwaveFailureKind.NoRefunds,
+                _ => FlutterwaveFailureKind.Refused,
+            };
         }
 
         return FlutterwaveFailureKind.Refused;

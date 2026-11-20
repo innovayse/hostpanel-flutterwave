@@ -307,6 +307,80 @@ public sealed class FlutterwaveCreatePaymentTests
     }
 
     /// <summary>
+    /// The payment methods, title and logo settings reach the request, each cleaned: spaces around a method name are
+    /// dropped and the logo is sent in its canonical form.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithCheckoutSettings_SendsThemOnTheRequest()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?>
+        {
+            [FlutterwaveConfigKeys.PaymentOptions] = " card , mpesa ",
+            [FlutterwaveConfigKeys.CheckoutTitle] = "  Example Hosting  ",
+            [FlutterwaveConfigKeys.CheckoutLogo] = "https://Panel.Example.com/logo.png",
+        });
+        ReplyToCreate(harness);
+
+        await harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body);
+        var root = body.RootElement;
+        Assert.Equal("card,mpesa", root.GetProperty("payment_options").GetString());
+        var customizations = root.GetProperty("customizations");
+        Assert.Equal("Example Hosting", customizations.GetProperty("title").GetString());
+        Assert.Equal("https://panel.example.com/logo.png", customizations.GetProperty("logo").GetString());
+    }
+
+    /// <summary>
+    /// With the checkout settings empty the request carries no payment methods, title or logo, so Flutterwave keeps its
+    /// own.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithoutCheckoutSettings_LeavesThemOutOfTheRequest()
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(harness);
+
+        await harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body);
+        var root = body.RootElement;
+        Assert.False(root.TryGetProperty("payment_options", out _));
+        var customizations = root.GetProperty("customizations");
+        Assert.False(customizations.TryGetProperty("title", out _));
+        Assert.False(customizations.TryGetProperty("logo", out _));
+    }
+
+    /// <summary>
+    /// A payment methods list that is not plain names, or a logo that is not one https address, is refused before
+    /// anything is sent, and the message names the setting.
+    /// </summary>
+    /// <param name="key">The setting key.</param>
+    /// <param name="value">The setting value.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("payment_options", "card,,mpesa")]
+    [InlineData("payment_options", "Card")]
+    [InlineData("payment_options", "card,card")]
+    [InlineData("payment_options", "card;mpesa")]
+    [InlineData("checkout_logo", "http://panel.example.com/logo.png")]
+    [InlineData("checkout_logo", "https://user:secret@panel.example.com/logo.png")]
+    [InlineData("checkout_logo", "/logo.png")]
+    public async Task CreatePaymentAsync_WithAnInvalidCheckoutSetting_RefusesBeforeAnyCall(string key, string value)
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [key] = value });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None));
+
+        Assert.Contains(key, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
     /// A checkout address that is not an https page of Flutterwave's domain, or no address at all, is never handed to
     /// the host.
     /// </summary>

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "flutterwave",
   "name": "Flutterwave",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Hosted checkout payments through Flutterwave Standard, with refunds.",
   "type": "Payment",
@@ -70,6 +70,27 @@
       "type": "text",
       "required": false,
       "description": "setting.customerEmail.help"
+    },
+    {
+      "key": "payment_options",
+      "label": "setting.paymentOptions",
+      "type": "text",
+      "required": false,
+      "description": "setting.paymentOptions.help"
+    },
+    {
+      "key": "checkout_title",
+      "label": "setting.checkoutTitle",
+      "type": "text",
+      "required": false,
+      "description": "setting.checkoutTitle.help"
+    },
+    {
+      "key": "checkout_logo",
+      "label": "setting.checkoutLogo",
+      "type": "text",
+      "required": false,
+      "description": "setting.checkoutLogo.help"
     }
   ],
   "locales": {
@@ -83,7 +104,13 @@
       "setting.currency": "Currency",
       "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Flutterwave.",
       "setting.customerEmail": "Customer e-mail",
-      "setting.customerEmail.help": "Flutterwave requires an e-mail address for every payment. The panel passes the payer's own address and it is used; this one address is sent only for a payer whose address the panel does not pass."
+      "setting.customerEmail.help": "Flutterwave requires an e-mail address for every payment. The panel passes the payer's own address and it is used; this one address is sent only for a payer whose address the panel does not pass.",
+      "setting.paymentOptions": "Payment methods",
+      "setting.paymentOptions.help": "A comma separated list of the methods the checkout page offers, for example card,mpesa,mobilemoneyghana,ussd,banktransfer,account. Use the names Flutterwave documents for payment_options. Empty leaves the choice to your Flutterwave dashboard, which also decides whether this list is honoured.",
+      "setting.checkoutTitle": "Checkout title",
+      "setting.checkoutTitle.help": "The title at the top of the checkout page. Empty uses the Flutterwave default.",
+      "setting.checkoutLogo": "Checkout logo",
+      "setting.checkoutLogo.help": "The https address of the logo shown on the checkout page. Empty uses the Flutterwave default."
     },
     "ru": {
       "setting.secretKey": "Секретный ключ",
@@ -95,7 +122,13 @@
       "setting.currency": "Валюта",
       "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Flutterwave.",
       "setting.customerEmail": "E-mail покупателя",
-      "setting.customerEmail.help": "Flutterwave требует e-mail для каждого платежа. Панель передаёт e-mail самого плательщика, и используется он; этот адрес отправляется только для плательщика, e-mail которого панель не передаёт."
+      "setting.customerEmail.help": "Flutterwave требует e-mail для каждого платежа. Панель передаёт e-mail самого плательщика, и используется он; этот адрес отправляется только для плательщика, e-mail которого панель не передаёт.",
+      "setting.paymentOptions": "Способы оплаты",
+      "setting.paymentOptions.help": "Список способов оплаты на странице оплаты через запятую, например card,mpesa,mobilemoneyghana,ussd,banktransfer,account. Используйте названия payment_options из документации Flutterwave. Пусто: выбор остаётся за вашей панелью Flutterwave, которая также решает, учитывается ли этот список.",
+      "setting.checkoutTitle": "Заголовок страницы оплаты",
+      "setting.checkoutTitle.help": "Заголовок вверху страницы оплаты. Пусто: используется заголовок Flutterwave.",
+      "setting.checkoutLogo": "Логотип страницы оплаты",
+      "setting.checkoutLogo.help": "https-адрес логотипа на странице оплаты. Пусто: используется логотип Flutterwave."
     },
     "hy": {
       "setting.secretKey": "Գաղտնի բանալի",
@@ -107,7 +140,13 @@
       "setting.currency": "Արժույթ",
       "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Flutterwave չի առաջարկվում։",
       "setting.customerEmail": "Հաճախորդի e-mail",
-      "setting.customerEmail.help": "Flutterwave-ը պահանջում է e-mail յուրաքանչյուր վճարման համար։ Վահանակը փոխանցում է հենց վճարողի e-mail-ը, և օգտագործվում է այն. այս հասցեն ուղարկվում է միայն այն վճարողի համար, որի e-mail-ը վահանակը չի փոխանցում։"
+      "setting.customerEmail.help": "Flutterwave-ը պահանջում է e-mail յուրաքանչյուր վճարման համար։ Վահանակը փոխանցում է հենց վճարողի e-mail-ը, և օգտագործվում է այն. այս հասցեն ուղարկվում է միայն այն վճարողի համար, որի e-mail-ը վահանակը չի փոխանցում։",
+      "setting.paymentOptions": "Վճարման եղանակներ",
+      "setting.paymentOptions.help": "Վճարման էջում առաջարկվող եղանակների ստորակետով բաժանված ցանկ, օրինակ՝ card,mpesa,mobilemoneyghana,ussd,banktransfer,account։ Օգտագործեք Flutterwave-ի փաստաթղթերի payment_options անունները։ Դատարկը ընտրությունը թողնում է ձեր Flutterwave վահանակին, որը նաև որոշում է՝ այս ցանկը հաշվի առնվում է, թե ոչ։",
+      "setting.checkoutTitle": "Վճարման էջի վերնագիր",
+      "setting.checkoutTitle.help": "Վճարման էջի վերևի վերնագիրը։ Դատարկի դեպքում օգտագործվում է Flutterwave-ի վերնագիրը։",
+      "setting.checkoutLogo": "Վճարման էջի լոգո",
+      "setting.checkoutLogo.help": "Վճարման էջում ցուցադրվող լոգոյի https հասցեն։ Դատարկի դեպքում օգտագործվում է Flutterwave-ի լոգոն։"
     }
   }
 }

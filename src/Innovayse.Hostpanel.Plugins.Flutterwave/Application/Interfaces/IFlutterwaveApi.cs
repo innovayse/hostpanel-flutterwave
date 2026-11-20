@@ -16,6 +16,7 @@ internal interface IFlutterwaveApi
     /// <param name="reference">The <c>tx_ref</c> of the payment, which becomes its gateway order id.</param>
     /// <param name="currency">The currency to charge in.</param>
     /// <param name="customerEmail">The e-mail address Flutterwave requires for the customer.</param>
+    /// <param name="checkout">The payment methods, title and logo the merchant chose for the checkout page.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The address of the checkout page, or <see langword="null"/> when Flutterwave named none.</returns>
     Task<string?> CreatePaymentAsync(
@@ -23,6 +24,7 @@ internal interface IFlutterwaveApi
         string reference,
         FlutterwaveCurrency currency,
         string customerEmail,
+        FlutterwaveCheckoutSettings checkout,
         CancellationToken ct);
 
     /// <summary>
