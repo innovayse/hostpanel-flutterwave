@@ -137,13 +137,21 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The settings are typed: the key is a secret, the mode is a select of test and live, and every setting is
-    /// required except the customer e-mail, which is only the fallback for a payer the host passes no address for.
+    /// The settings are typed: the key is a secret, the mode is a select of test and live, and the key, the mode and
+    /// the currency are required while the customer e-mail fallback and the three checkout settings are optional
+    /// text.
     /// </summary>
     [Fact]
     public void Manifest_WhenRead_DeclaresTypedSettings()
     {
         var settings = Load().GetSettings().ToDictionary(s => s.Key);
+        string[] optional =
+        [
+            FlutterwaveConfigKeys.CustomerEmail,
+            FlutterwaveConfigKeys.PaymentOptions,
+            FlutterwaveConfigKeys.CheckoutTitle,
+            FlutterwaveConfigKeys.CheckoutLogo,
+        ];
 
         Assert.Equal(PluginSettingType.Secret, settings[FlutterwaveConfigKeys.SecretKey].Type);
         Assert.True(settings[FlutterwaveConfigKeys.SecretKey].Required);
@@ -154,10 +162,10 @@ public sealed class PluginManifestTests
         Assert.Equal("test", mode.Default);
 
         Assert.Equal(PluginSettingType.Select, settings[FlutterwaveConfigKeys.Currency].Type);
-        Assert.Equal(PluginSettingType.Text, settings[FlutterwaveConfigKeys.CustomerEmail].Type);
-        Assert.False(settings[FlutterwaveConfigKeys.CustomerEmail].Required);
+        Assert.All(optional, key => Assert.Equal(PluginSettingType.Text, settings[key].Type));
+        Assert.All(optional, key => Assert.False(settings[key].Required));
         Assert.All(
-            settings.Values.Where(setting => setting.Key != FlutterwaveConfigKeys.CustomerEmail),
+            settings.Values.Where(setting => !optional.Contains(setting.Key)),
             setting => Assert.True(setting.Required));
     }
 
@@ -174,6 +182,9 @@ public sealed class PluginManifestTests
             FlutterwaveConfigKeys.Mode,
             FlutterwaveConfigKeys.Currency,
             FlutterwaveConfigKeys.CustomerEmail,
+            FlutterwaveConfigKeys.PaymentOptions,
+            FlutterwaveConfigKeys.CheckoutTitle,
+            FlutterwaveConfigKeys.CheckoutLogo,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

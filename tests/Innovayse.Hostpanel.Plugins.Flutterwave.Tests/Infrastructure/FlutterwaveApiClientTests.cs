@@ -103,8 +103,8 @@ public sealed class FlutterwaveApiClientTests
     }
 
     /// <summary>
-    /// A transaction Flutterwave knows nothing about reads as no transaction, whether it answers 404 or a 400 that says
-    /// so; any other 400 is a refusal, and so is the same sentence in another case, which is not the sentence.
+    /// A transaction Flutterwave knows nothing about reads as no transaction, whether it answers 404 or 400, whatever
+    /// sentence the body carries: the kind comes from the status alone. Any other client error is a refusal.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -113,16 +113,48 @@ public sealed class FlutterwaveApiClientTests
         var missing = Answering(HttpStatusCode.NotFound, FlutterwaveSamples.Error("x"));
         var said = Answering(
             HttpStatusCode.BadRequest, FlutterwaveSamples.Error("No transaction was found for this id"));
-        var other = Answering(HttpStatusCode.BadRequest, FlutterwaveSamples.Error("Invalid request"));
-        var shouted = Answering(
-            HttpStatusCode.BadRequest, FlutterwaveSamples.Error("NO TRANSACTION WAS FOUND FOR THIS ID"));
+        var reworded = Answering(HttpStatusCode.BadRequest, FlutterwaveSamples.Error("Nothing here"));
+        var unreadable = Answering(HttpStatusCode.BadRequest, "<html>Bad request</html>");
+        var denied = Answering(HttpStatusCode.Unauthorized, FlutterwaveSamples.Error("Invalid key"));
 
         Assert.Null(await FindSampleAsync(CreateClient(missing)));
         Assert.Null(await FindSampleAsync(CreateClient(said)));
-        var ex = await Assert.ThrowsAsync<FlutterwaveApiException>(() => FindSampleAsync(CreateClient(other)));
-        var shoutedEx = await Assert.ThrowsAsync<FlutterwaveApiException>(() => FindSampleAsync(CreateClient(shouted)));
+        Assert.Null(await FindSampleAsync(CreateClient(reworded)));
+        Assert.Null(await FindSampleAsync(CreateClient(unreadable)));
+        var ex = await Assert.ThrowsAsync<FlutterwaveApiException>(() => FindSampleAsync(CreateClient(denied)));
         Assert.Equal(FlutterwaveFailureKind.Refused, ex.Kind);
-        Assert.Equal(FlutterwaveFailureKind.Refused, shoutedEx.Kind);
+    }
+
+    /// <summary>
+    /// A 400 on the refund list reads as a transaction with no refunds whatever sentence the body carries, while a 400
+    /// on creating a refund stays a refusal, so a refused refund is never taken for an empty list.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ListRefundsAsync_WhenFlutterwaveAnswers400_ReadsAnEmptyList()
+    {
+        var listed = new FakeHttpMessageHandler();
+        listed.Reply(
+            HttpMethod.Get,
+            FlutterwaveSamples.RefundsPath,
+            HttpStatusCode.BadRequest,
+            FlutterwaveSamples.Error("Reworded sentence"));
+        var refused = new FakeHttpMessageHandler();
+        refused.Reply(
+            HttpMethod.Post,
+            FlutterwaveSamples.RefundPath,
+            HttpStatusCode.BadRequest,
+            FlutterwaveSamples.Error("Amount too small"));
+        var usd = FlutterwaveCurrencies.FromAlpha("USD") ?? throw new InvalidOperationException("USD is missing.");
+
+        var refunds = await CreateClient(listed).ListRefundsAsync(
+            FlutterwaveSamples.TransactionId, CancellationToken.None);
+        var ex = await Assert.ThrowsAsync<FlutterwaveApiException>(
+            () => CreateClient(refused).CreateRefundAsync(
+                FlutterwaveSamples.TransactionId, usd, 250, FlutterwaveSamples.RefundComment, CancellationToken.None));
+
+        Assert.Empty(refunds);
+        Assert.Equal(FlutterwaveFailureKind.Refused, ex.Kind);
     }
 
     /// <summary>
@@ -164,7 +196,6 @@ public sealed class FlutterwaveApiClientTests
             (HttpStatusCode.ServiceUnavailable, FlutterwaveFailureKind.ServerError),
             (HttpStatusCode.Unauthorized, FlutterwaveFailureKind.Refused),
             (HttpStatusCode.Forbidden, FlutterwaveFailureKind.Refused),
-            (HttpStatusCode.BadRequest, FlutterwaveFailureKind.Refused),
         ];
 
         foreach (var (status, kind) in cases)

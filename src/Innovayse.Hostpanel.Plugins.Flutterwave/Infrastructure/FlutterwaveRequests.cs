@@ -17,23 +17,34 @@ internal static class FlutterwaveRequests
     public const int MaxDescriptionLength = 100;
 
     /// <summary>
+    /// The longest title sent to the checkout page; a conservative limit, because Flutterwave documents none.
+    /// </summary>
+    public const int MaxTitleLength = 100;
+
+    /// <summary>
     /// Builds the body that creates a hosted checkout link: the amount in the currency itself, the payer's return
-    /// address, the customer Flutterwave requires and how long the page lives.
+    /// address, the customer Flutterwave requires, how long the page lives and what the merchant chose for the page.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="reference">The <c>tx_ref</c> of the payment.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <param name="customerEmail">The e-mail address of the customer.</param>
+    /// <param name="checkout">The payment methods, title and logo the merchant chose for the checkout page.</param>
     /// <returns>The JSON body.</returns>
     public static string CreatePayment(
         PaymentInstruction instruction,
         string reference,
         FlutterwaveCurrency currency,
-        string customerEmail)
+        string customerEmail,
+        FlutterwaveCheckoutSettings checkout)
     {
-        var customizations = string.IsNullOrWhiteSpace(instruction.Description)
+        var description = string.IsNullOrWhiteSpace(instruction.Description)
             ? null
-            : new FlutterwaveCustomizationsWire(Truncate(instruction.Description.Trim(), MaxDescriptionLength));
+            : Truncate(instruction.Description.Trim(), MaxDescriptionLength);
+        var title = checkout.Title is null ? null : Truncate(checkout.Title, MaxTitleLength);
+        var customizations = title is null && checkout.LogoUrl is null && description is null
+            ? null
+            : new FlutterwaveCustomizationsWire(title, checkout.LogoUrl, description);
         var body = new FlutterwavePaymentRequestWire(
             reference,
             FlutterwaveAmounts.ToDecimal(instruction.AmountMinor, currency),
@@ -41,6 +52,7 @@ internal static class FlutterwaveRequests
             instruction.ReturnUrl,
             new FlutterwaveCustomerWire(customerEmail),
             new FlutterwaveConfigurationsWire(FlutterwaveSessions.LifetimeMinutes),
+            checkout.PaymentOptions,
             customizations);
         return JsonSerializer.Serialize(body);
     }

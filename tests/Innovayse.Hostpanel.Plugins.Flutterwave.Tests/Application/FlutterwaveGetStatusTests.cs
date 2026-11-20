@@ -313,7 +313,7 @@ public sealed class FlutterwaveGetStatusTests
             (HttpStatusCode.BadGateway, FlutterwaveFailureKind.ServerError),
             (HttpStatusCode.TooManyRequests, FlutterwaveFailureKind.RateLimited),
             (HttpStatusCode.Unauthorized, FlutterwaveFailureKind.Refused),
-            (HttpStatusCode.BadRequest, FlutterwaveFailureKind.Refused),
+            (HttpStatusCode.Forbidden, FlutterwaveFailureKind.Refused),
         ];
 
         foreach (var (status, kind) in cases)

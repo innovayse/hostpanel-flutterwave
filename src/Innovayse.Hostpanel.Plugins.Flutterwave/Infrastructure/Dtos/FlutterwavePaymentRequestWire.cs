@@ -11,6 +11,9 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Dtos;
 /// <param name="RedirectUrl">The address the payer is sent back to.</param>
 /// <param name="Customer">The customer Flutterwave requires.</param>
 /// <param name="Configurations">How long the checkout page lives.</param>
+/// <param name="PaymentOptions">
+/// The comma separated payment methods the checkout page offers; <see langword="null"/> leaves it out.
+/// </param>
 /// <param name="Customizations">The look of the checkout page; <see langword="null"/> leaves it out.</param>
 internal sealed record FlutterwavePaymentRequestWire(
     [property: JsonPropertyName("tx_ref")] string Reference,
@@ -19,5 +22,7 @@ internal sealed record FlutterwavePaymentRequestWire(
     [property: JsonPropertyName("redirect_url")] string RedirectUrl,
     [property: JsonPropertyName("customer")] FlutterwaveCustomerWire Customer,
     [property: JsonPropertyName("configurations")] FlutterwaveConfigurationsWire Configurations,
+    [property: JsonPropertyName("payment_options"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? PaymentOptions,
     [property: JsonPropertyName("customizations"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     FlutterwaveCustomizationsWire? Customizations);

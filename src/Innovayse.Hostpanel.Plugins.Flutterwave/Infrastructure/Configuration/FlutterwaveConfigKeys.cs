@@ -24,4 +24,20 @@ internal static class FlutterwaveConfigKeys
     /// The e-mail address sent to Flutterwave as the customer of a payment whose payer address the host does not pass.
     /// </summary>
     public const string CustomerEmail = "customer_email";
+
+    /// <summary>
+    /// The payment methods the checkout page offers, as a comma separated list of Flutterwave <c>payment_options</c>
+    /// names; empty leaves the choice to the Flutterwave dashboard.
+    /// </summary>
+    public const string PaymentOptions = "payment_options";
+
+    /// <summary>
+    /// The title shown at the top of the checkout page; empty leaves Flutterwave's own.
+    /// </summary>
+    public const string CheckoutTitle = "checkout_title";
+
+    /// <summary>
+    /// The https address of the logo shown on the checkout page; empty leaves Flutterwave's own.
+    /// </summary>
+    public const string CheckoutLogo = "checkout_logo";
 }
