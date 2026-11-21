@@ -194,4 +194,22 @@ public sealed class FlutterwaveTransactionStatusMapperTests
         Assert.Null(IdOf(zeroId));
         Assert.Null(IdOf(euro));
     }
+
+    /// <summary>
+    /// A transaction asked for by its id has to name that same id, so an answer for another transaction is never
+    /// refunded.
+    /// </summary>
+    [Fact]
+    public void TransactionIdOf_WithARequestedId_AcceptsOnlyThatId()
+    {
+        var transaction = Transaction(FlutterwaveTransactionStatus.Successful);
+
+        var same = FlutterwaveTransactionStatusMapper.TransactionIdOf(
+            transaction, FlutterwaveSamples.Reference, Dollar, FlutterwaveSamples.TransactionId);
+        var other = FlutterwaveTransactionStatusMapper.TransactionIdOf(
+            transaction, FlutterwaveSamples.Reference, Dollar, FlutterwaveSamples.TransactionId + 1);
+
+        Assert.Equal(FlutterwaveSamples.TransactionId, same);
+        Assert.Null(other);
+    }
 }

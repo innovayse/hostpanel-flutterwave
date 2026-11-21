@@ -55,6 +55,11 @@ public sealed class FlutterwaveRefundTests
             transaction ?? FlutterwaveSamples.Transaction());
         harness.Handler.Reply(
             HttpMethod.Get,
+            FlutterwaveSamples.VerifyByIdPath,
+            HttpStatusCode.OK,
+            transaction ?? FlutterwaveSamples.Transaction());
+        harness.Handler.Reply(
+            HttpMethod.Get,
             FlutterwaveSamples.RefundsPath,
             HttpStatusCode.OK,
             refunds ?? FlutterwaveSamples.RefundList(1));
@@ -488,5 +493,125 @@ public sealed class FlutterwaveRefundTests
         Assert.Equal("8612", id);
         using var body = JsonDocument.Parse(harness.Handler.Requests.Last().Body);
         Assert.Equal("Hostpanel refund", body.RootElement.GetProperty("comments").GetString());
+    }
+
+    /// <summary>
+    /// A refund of a payment the host recorded the transaction id for verifies that exact transaction by its id, and
+    /// never asks Flutterwave for the latest attempt of the reference.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_WithARecordedTransactionId_VerifiesThatTransactionById()
+    {
+        var harness = new GatewayHarness();
+        Arrange(harness);
+
+        var id = await harness.Gateway.RefundAsync(WithTransactionId("3091255"), CancellationToken.None);
+
+        Assert.Equal("8612", id);
+        var expectedCalls = new[]
+        {
+            "GET " + FlutterwaveSamples.VerifyByIdPath,
+            "GET " + FlutterwaveSamples.RefundsPath,
+            "POST " + FlutterwaveSamples.RefundPath,
+        };
+        Assert.Equal(expectedCalls, harness.Handler.Requests.Select(r => r.Method + " " + r.Path).ToArray());
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Get, FlutterwaveSamples.VerifyPath));
+    }
+
+    /// <summary>
+    /// An answer to the verification by id that names another reference, another currency or another id is refused
+    /// before the refunds are read.
+    /// </summary>
+    /// <param name="fault">Which part of the answer is wrong.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(AnswerFault.Reference)]
+    [InlineData(AnswerFault.Currency)]
+    [InlineData(AnswerFault.Id)]
+    public async Task RefundAsync_WhenTheAnswerByIdIsForAnotherTransaction_Refuses(AnswerFault fault)
+    {
+        var transaction = fault switch
+        {
+            AnswerFault.Reference => FlutterwaveSamples.Transaction(reference: "hp-OTHER"),
+            AnswerFault.Currency => FlutterwaveSamples.Transaction(currency: "EUR"),
+            AnswerFault.Id => FlutterwaveSamples.Transaction(id: "999"),
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "The fault is not covered."),
+        };
+        var harness = new GatewayHarness();
+        Arrange(harness, transaction);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.RefundAsync(WithTransactionId("3091255"), CancellationToken.None));
+
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    /// <summary>
+    /// A recorded transaction id that is not a positive whole number is refused before any call.
+    /// </summary>
+    /// <param name="recorded">The recorded value.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("abc")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("30.9")]
+    [InlineData("99999999999999999999")]
+    public async Task RefundAsync_WithAnUnusableRecordedTransactionId_RefusesBeforeAnyCall(string recorded)
+    {
+        var harness = new GatewayHarness();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.RefundAsync(WithTransactionId(recorded), CancellationToken.None));
+
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
+    /// A recorded id Flutterwave does not know (404) is refused as an unknown transaction, and any other refusal of the
+    /// verification by id, a 400 included, is raised and never read as "no transaction".
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_WhenTheVerificationByIdFails_NeverSendsARefund()
+    {
+        var unknown = new GatewayHarness();
+        unknown.Handler.Reply(
+            HttpMethod.Get,
+            FlutterwaveSamples.VerifyByIdPath,
+            HttpStatusCode.NotFound,
+            FlutterwaveSamples.Error("No transaction was found"));
+        var refused = new GatewayHarness();
+        refused.Handler.Reply(
+            HttpMethod.Get,
+            FlutterwaveSamples.VerifyByIdPath,
+            HttpStatusCode.BadRequest,
+            FlutterwaveSamples.Error("Invalid request"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => unknown.Gateway.RefundAsync(WithTransactionId("3091255"), CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<FlutterwaveApiException>(
+            () => refused.Gateway.RefundAsync(WithTransactionId("3091255"), CancellationToken.None));
+
+        Assert.Equal(FlutterwaveFailureKind.Refused, ex.Kind);
+        Assert.Equal(0, RefundsSent(unknown));
+        Assert.Equal(0, RefundsSent(refused));
+    }
+
+    /// <summary>
+    /// Builds the refund the host asks for when it recorded the transaction id of the payment.
+    /// </summary>
+    /// <param name="transactionId">The transaction id the host recorded.</param>
+    /// <returns>The instruction.</returns>
+    private static RefundInstruction WithTransactionId(string transactionId)
+    {
+        return new RefundInstruction(
+            FlutterwaveSamples.Reference, Amount, FlutterwaveSamples.HostRefundId, 0)
+        {
+            TransactionId = transactionId,
+        };
     }
 }

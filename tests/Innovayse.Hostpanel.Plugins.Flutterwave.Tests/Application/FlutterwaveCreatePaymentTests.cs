@@ -84,6 +84,33 @@ public sealed class FlutterwaveCreatePaymentTests
     }
 
     /// <summary>
+    /// The payer's name and phone number the host passes are sent as the customer's name and phone number, and neither
+    /// is ever written to the log, because both are personal data.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithAPayerNameAndPhone_SendsThemAndNeverLogsThem()
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(harness);
+        var instruction = new PaymentInstruction(
+            FlutterwaveSamples.OrderNumber, 1050, ReturnUrl, "Invoice 42", "en")
+        {
+            PayerName = "Ada Lovelace",
+            PayerPhone = "+233201234567",
+        };
+
+        await harness.Gateway.CreatePaymentAsync(instruction, CancellationToken.None);
+
+        using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body);
+        var customer = body.RootElement.GetProperty("customer");
+        Assert.Equal("Ada Lovelace", customer.GetProperty("name").GetString());
+        Assert.Equal("+233201234567", customer.GetProperty("phonenumber").GetString());
+        Assert.DoesNotContain(harness.Logger.Entries, e => e.Message.Contains("Ada Lovelace"));
+        Assert.DoesNotContain(harness.Logger.Entries, e => e.Message.Contains("+233201234567"));
+    }
+
+    /// <summary>
     /// The reference carries the time the session starts, so two attempts at different times never share one, and the
     /// start can be read back from it.
     /// </summary>

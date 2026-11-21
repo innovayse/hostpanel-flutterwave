@@ -103,24 +103,18 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
 
     /// <inheritdoc/>
     /// <exception cref="FlutterwaveApiException">Flutterwave refused the call or could not be reached.</exception>
-    public async Task<FlutterwaveTransaction?> FindTransactionAsync(string reference, CancellationToken ct)
+    public Task<FlutterwaveTransaction?> FindTransactionAsync(string reference, CancellationToken ct)
     {
-        string text;
-        try
-        {
-            text = await SendAsync(
-                HttpMethod.Get,
-                FlutterwaveEndpoints.VerifyByReference(reference),
-                FlutterwaveOperations.VerifyTransaction,
-                null,
-                ct);
-        }
-        catch (FlutterwaveApiException ex) when (ex.Kind == FlutterwaveFailureKind.NotFound)
-        {
-            return null;
-        }
+        return VerifyAsync(
+            FlutterwaveEndpoints.VerifyByReference(reference), FlutterwaveOperations.VerifyTransaction, ct);
+    }
 
-        return Read<FlutterwaveTransactionWire>(text, FlutterwaveOperations.VerifyTransaction).ToDomain();
+    /// <inheritdoc/>
+    /// <exception cref="FlutterwaveApiException">Flutterwave refused the call or could not be reached.</exception>
+    public Task<FlutterwaveTransaction?> FindTransactionByIdAsync(long transactionId, CancellationToken ct)
+    {
+        return VerifyAsync(
+            FlutterwaveEndpoints.VerifyById(transactionId), FlutterwaveOperations.VerifyTransactionById, ct);
     }
 
     /// <inheritdoc/>
@@ -191,6 +185,29 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
         }
 
         return id.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Verifies a transaction at one of the two verification endpoints and reads what it answers.
+    /// </summary>
+    /// <param name="path">The path below the host, with its query.</param>
+    /// <param name="operation">Which verification this is, so a failure is classified for that endpoint.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The transaction, or <see langword="null"/> when Flutterwave says there is none.</returns>
+    /// <exception cref="FlutterwaveApiException">Flutterwave refused the call or could not be reached.</exception>
+    private async Task<FlutterwaveTransaction?> VerifyAsync(string path, string operation, CancellationToken ct)
+    {
+        string text;
+        try
+        {
+            text = await SendAsync(HttpMethod.Get, path, operation, null, ct);
+        }
+        catch (FlutterwaveApiException ex) when (ex.Kind == FlutterwaveFailureKind.NotFound)
+        {
+            return null;
+        }
+
+        return Read<FlutterwaveTransactionWire>(text, operation).ToDomain();
     }
 
     /// <summary>
@@ -304,8 +321,9 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
 
     /// <summary>
     /// Decides why a failure answer failed. A 404 means nothing is there. A 400 is Flutterwave's answer for a transaction
-    /// or a refund list it holds nothing for, and the plugin only sends requests it built itself, so on those two
-    /// operations it is read as "nothing there" too and on every other operation as a refusal. A 429 and a 5xx are told
+    /// or a refund list it holds nothing for, and the plugin only sends requests it built itself, so on verifying by
+    /// reference and on listing refunds it is read as "nothing there" too and on every other operation, verifying by
+    /// id included, as a refusal. A 429 and a 5xx are told
     /// apart because the call may be repeated later; everything else is a refusal.
     /// </summary>
     /// <param name="operation">What was being done.</param>

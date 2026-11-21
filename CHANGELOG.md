@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- Webhook. The plugin declares the `endpoints` capability and one callback route, `POST /webhook`, served by the host at `/api/plugins/flutterwave/callback/webhook`, and a new optional secret setting `webhook_secret_hash` with English, Russian and Armenian texts. A request is accepted only when the `verif-hash` header equals that setting, compared in constant time; with no secret hash set, or with a missing, repeated or different header, the answer is 403. A `charge.completed` event for a reference this plugin issued asks the host to read that order now (`RequestOrderReadAsync`); the body's status and amount are never read and nothing is marked paid, because the host's status call still verifies at Flutterwave. A body that is over 64 KiB or is not a webhook is answered 400, and every other request 200. A host that does not offer `RequestOrderReadAsync` (innovayse/hostpanel#1356) still gets 200 and settles by polling, as in 1.1.0.
+- Refund by the transaction id the host recorded. When `RefundInstruction.TransactionId` is set, the transaction is verified by `GET /v3/transactions/{id}/verify` and the answer must carry that same id, so a refund no longer depends on the latest attempt of a reference. A value that is not a positive whole number is refused before any call. A host that passes none sends null and the plugin finds the transaction by its reference as in 1.1.0.
+- The payer's name and phone number. `PaymentInstruction.PayerName` and `PayerPhone` are sent trimmed as `customer.name` and `customer.phonenumber`; a blank value is left out and neither is ever logged. A host that passes none sends nothing extra.
+- Tests for the webhook, the refund by id, the payer details, the amount scale on the wire and the currencies against the SDK table.
+
+### Changed
+
+- The README says that the host fills the payer e-mail from 0.8.0 and that `customer_email` is only for a client with no address on file, and it lists what stays out of the plugin and why: saved methods, billing country, invoice lines, refund events, more than one currency and the session start.
+
 ## [1.2.0] - 2026-11-21
 
 ### Changed
@@ -25,7 +38,7 @@ All notable changes to this plugin are documented here. The format follows
 ### Changed
 
 - A failed call is classified by the operation and the HTTP status only. The body of a failure is no longer read, so no Flutterwave sentence is compared any more: a 404, or a 400 when verifying by `tx_ref`, means no transaction, and a 400 when listing refunds means no refunds. A 400 on any other call is a refusal.
-- The `customer_email` fallback stays for now, because no released host fills `PaymentInstruction.PayerEmail` yet. It goes away once the host passes the payer e-mail (innovayse/hostpanel#1351).
+- The `customer_email` fallback stays for now, because no released host fills `PaymentInstruction.PayerEmail` yet. It goes away once the host passes the payer e-mail (innovayse/hostpanel#1351). Since 1.3.0 the setting stays only for a client with no address on file.
 - Tests for the request body, the checks of the new settings and the 400 handling.
 
 ## [1.0.1] - 2026-11-12

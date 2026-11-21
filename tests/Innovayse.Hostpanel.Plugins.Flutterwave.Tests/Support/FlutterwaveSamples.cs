@@ -53,6 +53,11 @@ internal static class FlutterwaveSamples
     public const string VerifyPath = "/v3/transactions/verify_by_reference";
 
     /// <summary>
+    /// The path that verifies the sample transaction by its id.
+    /// </summary>
+    public const string VerifyByIdPath = "/v3/transactions/3091255/verify";
+
+    /// <summary>
     /// The path that lists the refunds.
     /// </summary>
     public const string RefundsPath = "/v3/refunds";

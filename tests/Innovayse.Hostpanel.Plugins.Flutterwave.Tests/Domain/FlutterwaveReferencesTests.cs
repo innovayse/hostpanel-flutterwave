@@ -119,4 +119,50 @@ public sealed class FlutterwaveReferencesTests
     {
         Assert.Null(FlutterwaveReferences.StartedAt(reference));
     }
+
+    /// <summary>
+    /// A reference the plugin built, with the longest order number too, is recognised as issued by it.
+    /// </summary>
+    /// <param name="orderNumber">The order number.</param>
+    [Theory]
+    [InlineData("INV-1001")]
+    [InlineData("a")]
+    [InlineData("INV_1001-a")]
+    public void IsIssued_WithAReferenceTheMethodBuilt_ReturnsTrue(string orderNumber)
+    {
+        var longest = new string('x', FlutterwaveReferences.MaxOrderNumberLength);
+        var reference = FlutterwaveReferences.ForPayment(orderNumber, FlutterwaveSamples.StartedAt);
+        var longestReference = FlutterwaveReferences.ForPayment(longest, FlutterwaveSamples.StartedAt);
+
+        Assert.True(FlutterwaveReferences.IsIssued(reference));
+        Assert.True(FlutterwaveReferences.IsIssued(longestReference));
+    }
+
+    /// <summary>
+    /// A reference of another shape is not issued by the plugin: no prefix, no readable start, an order number that is
+    /// too long or holds a character the plugin never writes.
+    /// </summary>
+    /// <param name="reference">The reference.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("INV-1001-20261112031500")]
+    [InlineData("hp-INV-1001")]
+    [InlineData("hp--20261112031500")]
+    [InlineData("hp-INV 1-20261112031500")]
+    [InlineData("hp-INV.1-20261112031500")]
+    public void IsIssued_WithAnyOtherReference_ReturnsFalse(string reference)
+    {
+        Assert.False(FlutterwaveReferences.IsIssued(reference));
+    }
+
+    /// <summary>
+    /// An order number one character over the limit is not one the plugin issues.
+    /// </summary>
+    [Fact]
+    public void IsIssued_WithAnOrderNumberOverTheLimit_ReturnsFalse()
+    {
+        var tooLong = "hp-" + new string('x', FlutterwaveReferences.MaxOrderNumberLength + 1) + "-20261112031500";
+
+        Assert.False(FlutterwaveReferences.IsIssued(tooLong));
+    }
 }

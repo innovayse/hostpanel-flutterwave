@@ -1,4 +1,6 @@
+using System.Globalization;
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Application.Interfaces;
@@ -20,13 +22,14 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Application;
 /// </para>
 /// <para>
 /// Payments settle only through that status call, which the host polls and which always reads Flutterwave's own state;
-/// the plugin takes no webhook and trusts nothing the payer's return address carries. The payment link is asked to
+/// a verified webhook only asks the host to poll one order sooner (<see cref="IPluginEndpoints"/>), and nothing the
+/// payer's return address carries is trusted. The payment link is asked to
 /// close after <see cref="FlutterwaveSessions.LifetimeMinutes"/> minutes, and a payment that is still unpaid once that
 /// session is over is declined. It does not implement <see cref="IPaymentCancelPlugin"/>: an unpaid payment link needs
 /// no call. Configured from the admin Integrations page through the <c>integration:flutterwave:*</c> settings.
 /// </para>
 /// </summary>
-public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlugin
+public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginEndpoints
 {
     /// <summary>
     /// The plugin id as declared in plugin.json.
@@ -70,6 +73,11 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     private readonly PluginHttp _pluginHttp;
 
     /// <summary>
+    /// Answers the Flutterwave webhook.
+    /// </summary>
+    private readonly FlutterwaveWebhookHandler _webhooks;
+
+    /// <summary>
     /// Initializes the gateway; called by the plugin activator through its public constructor.
     /// </summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
@@ -105,6 +113,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
         _http = httpClientFactory.CreateClient(PluginId);
         _time = time;
         _pluginHttp = new PluginHttp(time);
+        _webhooks = new FlutterwaveWebhookHandler(new FlutterwaveWebhookReader(), logger);
     }
 
     /// <inheritdoc/>
@@ -205,7 +214,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// </exception>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        return RefundCoreAsync(gatewayOrderId, amountMinor, null, 0, ct);
+        return RefundCoreAsync(gatewayOrderId, amountMinor, null, null, 0, ct);
     }
 
     /// <inheritdoc/>
@@ -215,6 +224,9 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// refund whose comment names the same id is the earlier try of this refund and is answered instead of making
     /// another; failing that, a refunded total that already covers <see cref="RefundInstruction.AlreadyRefundedMinor"/>
     /// plus this amount means the refund happened. A refund list that cannot be read exactly sends nothing.
+    /// The transaction is verified by <see cref="RefundInstruction.TransactionId"/> when the host recorded it, and
+    /// the answer must carry that same id; a host that records none leaves it <see langword="null"/>, and the
+    /// transaction is then found by its reference, as before.
     /// </remarks>
     /// <exception cref="ArgumentException">The gateway order id or the refund id is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -237,9 +249,24 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
         return await RefundCoreAsync(
             instruction.GatewayOrderId,
             instruction.AmountMinor,
+            instruction.TransactionId,
             instruction.RefundId,
             instruction.AlreadyRefundedMinor,
             ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The one route is the Flutterwave webhook. It is accepted only with the configured secret hash in the
+    /// <c>verif-hash</c> header, and it never settles a payment: it asks the host to read the order, which verifies the
+    /// transaction at Flutterwave. A host that cannot take the request still gets 200, and the payment is then settled
+    /// by the host's own polling.
+    /// </remarks>
+    public Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        return _webhooks.HandleAsync(call, GetConfig(FlutterwaveConfigKeys.WebhookSecretHash)?.Trim(), ct);
     }
 
     /// <summary>
@@ -247,6 +274,9 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// </summary>
     /// <param name="gatewayOrderId">The <c>tx_ref</c> of the payment.</param>
     /// <param name="amountMinor">The amount in minor units.</param>
+    /// <param name="recordedTransactionId">
+    /// The transaction id the host recorded for the payment, or <see langword="null"/> when it recorded none.
+    /// </param>
     /// <param name="refundId">
     /// The host's stable refund id, which makes a retry recognise its own refund, or <see langword="null"/> for a call
     /// that cannot be retried safely.
@@ -257,7 +287,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is not above zero.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The transaction is unknown, is not the one asked for, holds no paid amount, would be refunded for more than it
+    /// The recorded transaction id is not a positive number, the transaction is unknown, is not the one asked for, holds no paid amount, would be refunded for more than it
     /// holds, or its refunds cannot be read exactly.
     /// </exception>
     /// <exception cref="Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Exceptions.FlutterwaveApiException">
@@ -266,6 +296,7 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
     private async Task<string> RefundCoreAsync(
         string gatewayOrderId,
         long amountMinor,
+        string? recordedTransactionId,
         string? refundId,
         long alreadyRefundedMinor,
         CancellationToken ct)
@@ -277,12 +308,19 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
                 nameof(amountMinor), amountMinor, "A refund amount must be positive.");
         }
 
+        var requestedId = RecordedTransactionIdOf(recordedTransactionId);
         var currency = ConfiguredCurrency();
         var client = CreateClient();
-        var transaction = await client.FindTransactionAsync(gatewayOrderId, ct)
+
+        // The id the host recorded names exactly the transaction that was paid; the reference names the latest attempt
+        // of that reference, which is all there is for a payment the host recorded no id for.
+        var transaction = (requestedId is { } id
+                ? await client.FindTransactionByIdAsync(id, ct)
+                : await client.FindTransactionAsync(gatewayOrderId, ct))
             ?? throw new InvalidOperationException(
                 "Flutterwave: the transaction is unknown, so it cannot be refunded.");
-        var transactionId = FlutterwaveTransactionStatusMapper.TransactionIdOf(transaction, gatewayOrderId, currency)
+        var transactionId = FlutterwaveTransactionStatusMapper.TransactionIdOf(
+                transaction, gatewayOrderId, currency, requestedId)
             ?? throw new InvalidOperationException(
                 "Flutterwave: the answer is not for the transaction that was asked for, so it cannot be refunded.");
 
@@ -314,6 +352,30 @@ public sealed class FlutterwavePaymentGateway : PaymentGatewayBase, IPaymentPlug
 
         return await client.CreateRefundAsync(
             transactionId, currency, amountMinor, FlutterwaveRefundLedger.CommentFor(refundId), ct);
+    }
+
+    /// <summary>
+    /// Reads the transaction id the host recorded. The plugin only ever reported a positive number as a transaction id,
+    /// so anything else that is present is not an id of this plugin's and is refused before any call.
+    /// </summary>
+    /// <param name="recorded">What the host recorded, or <see langword="null"/> for nothing.</param>
+    /// <returns>The id, or <see langword="null"/> when the host recorded none.</returns>
+    /// <exception cref="InvalidOperationException">The recorded value is not a positive whole number.</exception>
+    private static long? RecordedTransactionIdOf(string? recorded)
+    {
+        if (recorded is null)
+        {
+            return null;
+        }
+
+        if (!long.TryParse(recorded, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+        {
+            throw new InvalidOperationException(
+                "Flutterwave: the recorded transaction id is not one this plugin reported, "
+                + "so the payment is not refunded.");
+        }
+
+        return id;
     }
 
     /// <summary>

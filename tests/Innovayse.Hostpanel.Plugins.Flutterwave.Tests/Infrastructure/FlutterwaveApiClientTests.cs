@@ -211,6 +211,83 @@ public sealed class FlutterwaveApiClientTests
     }
 
     /// <summary>
+    /// Verifying by id is a GET of the id's own path with the bearer key and no query, and reads the answer like the
+    /// verification by reference.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task FindTransactionByIdAsync_WithAKnownId_ReadsTheTransaction()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, FlutterwaveSamples.VerifyByIdPath, HttpStatusCode.OK, FlutterwaveSamples.Transaction());
+
+        var transaction = await CreateClient(handler).FindTransactionByIdAsync(
+            FlutterwaveSamples.TransactionId, CancellationToken.None);
+
+        Assert.Equal(FlutterwaveSamples.TransactionId, transaction?.Id);
+        Assert.Equal(FlutterwaveSamples.Reference, transaction?.Reference);
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Get, sent.Method);
+        Assert.Equal(string.Empty, sent.Query);
+        Assert.Equal("Bearer " + GatewayHarness.SecretKey, sent.Headers["Authorization"]);
+    }
+
+    /// <summary>
+    /// A 404 for an id is no transaction, but a 400 is a refusal: only the verification by reference reads a 400 as
+    /// "nothing there".
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task FindTransactionByIdAsync_WithAnUnknownId_ReadsOnlyA404AsNoTransaction()
+    {
+        var missing = new FakeHttpMessageHandler();
+        missing.Reply(
+            HttpMethod.Get, FlutterwaveSamples.VerifyByIdPath, HttpStatusCode.NotFound, FlutterwaveSamples.Error("x"));
+        var invalid = new FakeHttpMessageHandler();
+        invalid.Reply(
+            HttpMethod.Get, FlutterwaveSamples.VerifyByIdPath, HttpStatusCode.BadRequest, FlutterwaveSamples.Error("x"));
+
+        var none = await CreateClient(missing).FindTransactionByIdAsync(
+            FlutterwaveSamples.TransactionId, CancellationToken.None);
+        var ex = await Assert.ThrowsAsync<FlutterwaveApiException>(
+            () => CreateClient(invalid).FindTransactionByIdAsync(
+                FlutterwaveSamples.TransactionId, CancellationToken.None));
+
+        Assert.Null(none);
+        Assert.Equal(FlutterwaveFailureKind.Refused, ex.Kind);
+        Assert.Equal("Flutterwave verify transaction by id failed: HTTP 400.", ex.Message);
+    }
+
+    /// <summary>
+    /// A rate limit, a failure on Flutterwave's side and a redirect answer to the verification by id are told apart
+    /// like those of every other call.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task FindTransactionByIdAsync_WithOtherFailures_RaisesTheKindOfEach()
+    {
+        (HttpStatusCode Status, FlutterwaveFailureKind Kind)[] cases =
+        [
+            (HttpStatusCode.TooManyRequests, FlutterwaveFailureKind.RateLimited),
+            (HttpStatusCode.InternalServerError, FlutterwaveFailureKind.ServerError),
+            (HttpStatusCode.TemporaryRedirect, FlutterwaveFailureKind.RedirectedAway),
+        ];
+
+        foreach (var (status, kind) in cases)
+        {
+            var handler = new FakeHttpMessageHandler();
+            handler.Reply(HttpMethod.Get, FlutterwaveSamples.VerifyByIdPath, status, FlutterwaveSamples.Error("x"));
+
+            var ex = await Assert.ThrowsAsync<FlutterwaveApiException>(
+                () => CreateClient(handler).FindTransactionByIdAsync(
+                    FlutterwaveSamples.TransactionId, CancellationToken.None));
+
+            Assert.Equal(kind, ex.Kind);
+        }
+    }
+
+    /// <summary>
     /// A broken connection is a transport failure that carries no inner exception, so neither its message nor its text
     /// reaches the exception, whose text is plain; the warning names the kind of fault only.
     /// </summary>

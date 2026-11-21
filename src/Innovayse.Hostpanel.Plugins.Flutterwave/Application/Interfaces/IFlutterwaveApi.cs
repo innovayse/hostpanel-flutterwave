@@ -39,6 +39,14 @@ internal interface IFlutterwaveApi
     Task<FlutterwaveTransaction?> FindTransactionAsync(string reference, CancellationToken ct);
 
     /// <summary>
+    /// Verifies a transaction by the id Flutterwave gave it.
+    /// </summary>
+    /// <param name="transactionId">Flutterwave's id of the transaction.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The transaction, or <see langword="null"/> when Flutterwave knows none under the id.</returns>
+    Task<FlutterwaveTransaction?> FindTransactionByIdAsync(long transactionId, CancellationToken ct);
+
+    /// <summary>
     /// Lists the refunds Flutterwave holds for a transaction.
     /// </summary>
     /// <param name="transactionId">Flutterwave's id of the transaction.</param>

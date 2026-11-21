@@ -19,9 +19,10 @@ published `Hostpanel.Sdk` package.
 
 | Host operation | Flutterwave API | Notes |
 |---|---|---|
-| Start a payment | `POST /v3/payments` | The body carries the `tx_ref`, the amount, the currency, the return address, the customer e-mail, `configurations.session_duration` (the minutes the checkout page stays valid, see "Sessions"), the `payment_options`, title and logo the merchant set (see "Settings") and, when the invoice has one, a description of at most 100 characters. The payer is sent to `data.link`, which must be an `https` address on `flutterwave.com` or one of its subdomains, with no credentials and no port, or the payment is refused; the host gets the canonical form of that address. |
+| Start a payment | `POST /v3/payments` | The body carries the `tx_ref`, the amount, the currency, the return address, the customer (e-mail, and the payer's name and phone number when the host passes them), `configurations.session_duration` (the minutes the checkout page stays valid, see "Sessions"), the `payment_options`, title and logo the merchant set (see "Settings") and, when the invoice has one, a description of at most 100 characters. The payer is sent to `data.link`, which must be an `https` address on `flutterwave.com` or one of its subdomains, with no credentials and no port, or the payment is refused; the host gets the canonical form of that address. |
 | Read the status | `GET /v3/transactions/verify_by_reference` | Asked for the `tx_ref` the plugin issued. A transaction that passes the checks in "Settlement" is `Paid`, with Flutterwave's transaction id, the amount in minor units and the currency for the host to compare with the invoice. Every other answer is pending while the session is open, and a reference with no transaction or a failed transaction is declined once the session is over, see "Sessions". An outage is raised so the host asks again. |
-| Refund | `GET /v3/transactions/verify_by_reference`, `GET /v3/refunds`, then `POST /v3/transactions/{id}/refund` | A refund of the exact amount, with the host's refund id in `comments`. See "Refunds". |
+| Refund | `GET /v3/transactions/{id}/verify` (or `GET /v3/transactions/verify_by_reference` when the host recorded no id), `GET /v3/refunds`, then `POST /v3/transactions/{id}/refund` | A refund of the exact amount, with the host's refund id in `comments`. See "Refunds". |
+| Receive a webhook | none (the host forwards `POST /api/plugins/flutterwave/callback/webhook`) | A verified `charge.completed` makes the plugin ask the host to read that order now. It settles nothing itself. See "Webhook". |
 
 The gateway order id the host stores is the `tx_ref`: `hp-`, the host's order number, a hyphen and the UTC time the session
 starts as fourteen digits (`hp-INV-1001-20261112031500`). The host hands the plugin nothing but this reference when it asks for
@@ -34,7 +35,7 @@ a call is made. The return address must be an absolute `https` address.
 
 Amounts: Flutterwave writes an amount in the currency itself, with decimals (`10.50` for ten dollars and fifty cents, `1500` for
 1500 shillings in a currency without decimals), and the host counts in minor units. The plugin converts exactly in both
-directions with the decimals of the currency (ISO 4217). An amount Flutterwave reports that is not a whole number of minor units, is
+directions with the decimals of the currency, which the SDK `PluginMoney` takes from ISO 4217. An amount Flutterwave reports that is not a whole number of minor units, is
 not above zero or does not fit a 64 bit integer is never rounded and never wrapped: the payment stays pending.
 
 ## Settings
@@ -50,6 +51,7 @@ Configured on the Integrations page after installing the plugin.
 | `payment_options` | text | no | The payment methods the checkout page offers, a comma separated list of the names Flutterwave documents for `payment_options`, for example `card,mpesa,mobilemoneyghana,ussd,banktransfer,account`. Each name is lower case letters only, at most 32 characters, at most 20 names, none repeated; anything else is refused before any call. The plugin keeps no list of method names of its own, because Flutterwave adds them over time and refuses one it does not know. Empty leaves the choice to the Flutterwave dashboard. |
 | `checkout_title` | text | no | The title at the top of the checkout page (`customizations.title`), cut to 100 characters. Empty leaves Flutterwave's own. |
 | `checkout_logo` | text | no | The address of the logo on the checkout page (`customizations.logo`): one absolute `https` address with no credentials, at most 2048 characters, or the payment is refused before any call. Empty leaves Flutterwave's own. |
+| `webhook_secret_hash` | secret | no | The secret hash that protects the webhook, see "Webhook". Stored encrypted by the host and never logged. Empty means every webhook is refused. |
 
 **Why `mode` exists beside the key.** The mode does not select a host (Flutterwave serves test and live from one address, and the
 key alone tells them apart). It is the merchant's stated intent, and the plugin checks the key's prefix against it before every call,
@@ -60,9 +62,14 @@ failing at Flutterwave. Deriving the mode from the key would remove that guard, 
 instruction carries the e-mail of the client the invoice belongs to (`PaymentInstruction.PayerEmail`, SDK 3.7.0), and the plugin sends
 that address as the customer. The `customer_email` setting is only the fallback for a payer whose address the host does not pass:
 it is not required, but a payment with neither address is refused before any call. Its value must be a plain address: one
-address, with no display name. No released host fills `PaymentInstruction.PayerEmail` yet (innovayse/hostpanel#1351), so for now
-every payment is sent under this setting, and it goes away once the host passes the payer e-mail. The payer's address is personal
-data, so the plugin sends it only to Flutterwave and never writes it to a log or an error message.
+address, with no display name. The host fills `PaymentInstruction.PayerEmail` from 0.8.0 (innovayse/hostpanel#1351), so the setting
+is only for a client who has no address on file. The payer's address is personal data, so the plugin sends it only to Flutterwave
+and never writes it to a log or an error message.
+
+**The payer's name and phone number.** When the host passes `PaymentInstruction.PayerName` and `PayerPhone`, the plugin sends them
+trimmed as `customer.name` and `customer.phonenumber`, which the Standard customer documents as optional; a blank value is left
+out. The plugin checks neither length nor format and lets Flutterwave refuse a value it does not accept. Both are personal data and
+are never logged. A host that does not pass them sends nothing extra.
 
 **Inputs the plugin does not read.** `PaymentInstruction.Language` is not used because Flutterwave Standard takes no language and the
 checkout page chooses it for the payer. `PaymentInstruction.CustomerRef` is not used because it belongs to saved payment methods,
@@ -75,9 +82,9 @@ mode an administrator has just changed is used by the very next call.
 ## Settlement
 
 Payments settle only through the host's status polling: the host calls `GetStatusAsync`, which verifies the transaction at
-Flutterwave by the `tx_ref` every time. The plugin takes no webhook and reads nothing from the payer's return address: the
-redirect and any notification could only repeat what the verification already reads from Flutterwave, and the plugin would act on
-nothing in them.
+Flutterwave by the `tx_ref` every time. The plugin reads nothing from the payer's return address, and a webhook (see "Webhook")
+only asks the host to poll one order sooner: neither the redirect nor a notification can settle a payment, because the plugin acts
+on nothing in them.
 
 A transaction is `Paid` only when all of these hold. A transaction that Flutterwave calls successful but that fails one of them stays
 pending and a warning is logged; any other status is pending without a warning:
@@ -123,7 +130,12 @@ What the plugin does about it:
 The host calls `RefundAsync(RefundInstruction)`. Flutterwave has no idempotency key for a refund, so the plugin recognises a retry
 itself, and always before it sends anything:
 
-1. It verifies the transaction by its `tx_ref`. The answer must be for that reference, in the configured currency and carry an id.
+1. It verifies the transaction. When the host recorded the transaction id of the payment (`RefundInstruction.TransactionId`, the id
+   this plugin reported when the payment became paid), that exact transaction is verified by `GET /v3/transactions/{id}/verify`, and
+   the answer must carry the same id. A recorded value that is not a positive whole number is refused before any call. When the
+   host recorded none, the transaction is verified by its `tx_ref`, which answers the latest attempt of that reference. In both
+   cases the answer must be for that reference, in the configured currency and carry an id. Only a 404 for the id means no
+   transaction; any other refusal of the call is raised.
 2. It lists the refunds of the transaction (`GET /v3/refunds?id=<transaction id>`). Refunds that name another transaction are
    ignored; one that names none makes the list unreadable.
 3. A refund whose comment is `Hostpanel refund <RefundId>`, exactly, is the earlier try of this refund. The plugin answers it
@@ -142,6 +154,25 @@ or in an unknown state is raised and never reported as done. Flutterwave's own m
 refusal Flutterwave answers with.
 
 The plugin does not implement `IPaymentCancelPlugin`: an unpaid payment link needs no call.
+
+## Webhook
+
+Polling decides every payment. A webhook only makes the host look sooner: after the sender is shown to be Flutterwave, the plugin
+asks the host to read that one order (`IPluginHostPaymentApi.RequestOrderReadAsync`), and the host then calls `GetStatusAsync`,
+which verifies at Flutterwave. The body's status and amount are never read, and nothing is marked paid from a webhook. A host that
+does not offer the request still gets the answer 200, and the payment is settled by the host's polling as before.
+
+To use it, type a secret hash of your choice into the `webhook_secret_hash` setting, then in the Flutterwave dashboard open
+Settings, Webhooks, enter the same value as the Secret hash and set the URL to
+`https://<your panel>/api/plugins/flutterwave/callback/webhook`. Flutterwave repeats the secret hash in the `verif-hash` header and
+the plugin compares it with the setting in constant time. The answers are plain text:
+
+- 403 when the setting is empty, the header is missing, repeated or different. With no secret hash set every webhook is refused.
+- 400 when the body is over 64 KiB or is not a webhook with an event name and a `tx_ref`.
+- 200 `ok` otherwise, whether or not the order was read. Only the `charge.completed` event for a reference this plugin issued
+  asks the host to read an order; any other event or reference is acknowledged and ignored.
+
+The plugin handles no refund event.
 
 ## Install
 
@@ -217,6 +248,10 @@ Confirm it with a test account before going live. Three points were read against
 does not settle them, so check these first, before the first release: the `tx_ref` length limit, the `comment` of a
 listed refund and the `id` filter of `GET /v3/refunds`. Each is described below with what the documentation does say.
 
+- Verifying by transaction id (`GET /v3/transactions/{id}/verify`) answers HTTP 404 for an id Flutterwave does not know. The plugin
+  reads only a 404 as "no transaction" there, so any other answer, a 400 included, is raised as a refusal and the refund is not sent.
+- A webhook carries the secret hash in the `verif-hash` header and a body with `event` and `data.tx_ref`, as the Flutterwave
+  webhook documentation shows; check one test webhook against the dashboard before going live.
 - Verifying by `tx_ref` a link nobody has tried yet answers HTTP 404 or HTTP 400, and once the payer has tried, `verify_by_reference` answers the transaction of the latest attempt. If Flutterwave answers such a
   reference differently, the call is raised as a refusal and the host asks again. Flutterwave sends no error code, only a
   sentence, so the plugin no longer reads the sentence: on verifying by `tx_ref` every 400 is read as "no transaction", which is
@@ -285,9 +320,15 @@ on v3.
   list, default and remove a customer's stored methods live from the gateway, and Flutterwave has no call that lists the tokens of
   a payer, so the plugin would have to keep them in its own store. That, and the first card save flow, need a decision and a test
   account, so they are left out.
-- The payer's name, phone number and billing country, invoice lines and `meta`, because `PaymentInstruction` carries none of them.
-- More than one currency per plugin, a method choice per invoice, a webhook (`charge.completed` and refund events), a way to end a
-  session at the host, and saved method kinds beyond cards: all wait for the SDK work tracked in innovayse/hostpanel-sdk#95.
+- The billing country, tax id, due date and invoice lines of `PaymentInstruction`, and `meta`: Flutterwave Standard
+  `POST /v3/payments` has no field for them that the plugin could use, so they are not sent.
+- Refund webhook events, which the plugin does not rely on.
+- Saved methods (`IStoredCredentialPlugin`): the only token this plugin knows is a card token of a verified transaction, there is
+  no call that lists the tokens of a payer, and the payment calls have no store of their own to keep them in. SDK 3.11.0 changed
+  nothing for this, and it is revisited when payment calls get a store or Flutterwave documents a token list.
+- More than one currency per plugin (the payment instruction and the status call carry no currency), a way to end a session at the
+  host (the status call carries no session start, so the start travels in the reference) and shared helpers for status words,
+  references and the refund ledger: all wait for the SDK work tracked in innovayse/hostpanel-sdk#95.
 - Payment plans, subscriptions and virtual accounts: the host owns the renewal cycle.
 
 ## Brand assets
