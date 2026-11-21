@@ -11,7 +11,7 @@ request. It uses the Flutterwave **v3** API. It is an external plugin: a separat
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `flutterwave`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 

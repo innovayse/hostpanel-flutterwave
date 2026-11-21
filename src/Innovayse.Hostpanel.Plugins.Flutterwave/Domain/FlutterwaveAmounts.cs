@@ -1,19 +1,19 @@
+using System.Globalization;
+using Hostpanel.Sdk.Plugins.Payment;
+
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 /// <summary>
 /// The conversion between the host's integer minor units and Flutterwave's decimal amounts. Flutterwave writes an
-/// amount in the currency itself (<c>10.5</c> for ten dollars and fifty cents, <c>1050</c> for 1050 francs), so the
-/// conversion depends on the currency's decimals. It is exact in both directions: an amount that is not a whole number
-/// of minor units, or does not fit, is refused rather than rounded. It lives here so no other place formats or parses
-/// one.
+/// amount in the currency itself (<c>10.5</c> for ten dollars and fifty cents, <c>1050</c> for 1050 francs), as a JSON
+/// number the plugin reads as a <see cref="decimal"/>. The arithmetic and the minor unit digits of the currency are the
+/// SDK's <see cref="PluginMoney"/>; what stays here is the step Flutterwave needs on top of it, a <see cref="decimal"/>
+/// for the wire and a refusal that answers <see langword="null"/> instead of throwing for an amount Flutterwave
+/// reported. It is exact in both directions: an amount that is not a whole number of minor units, or does not fit, is
+/// refused rather than rounded. It lives here so no other place formats or parses one.
 /// </summary>
 internal static class FlutterwaveAmounts
 {
-    /// <summary>
-    /// The base of the decimal places of a currency.
-    /// </summary>
-    private const decimal Ten = 10m;
-
     /// <summary>
     /// Writes an amount in minor units as the decimal Flutterwave expects.
     /// </summary>
@@ -28,7 +28,8 @@ internal static class FlutterwaveAmounts
             throw new ArgumentOutOfRangeException(nameof(amountMinor), amountMinor, "An amount must be positive.");
         }
 
-        return amountMinor / Factor(currency);
+        var text = PluginMoney.ToDecimalText(amountMinor, currency.Numeric);
+        return decimal.Parse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -47,31 +48,14 @@ internal static class FlutterwaveAmounts
             return null;
         }
 
-        var factor = Factor(currency);
-
-        // Checked before multiplying, so the product can never overflow.
-        if (value > long.MaxValue / factor)
+        try
         {
+            return PluginMoney.ToMinorUnits(value.ToString(CultureInfo.InvariantCulture), currency.Numeric);
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException)
+        {
+            // A fraction below the minor unit, or an amount beyond a long: refused, never rounded or wrapped.
             return null;
         }
-
-        var minor = value * factor;
-        return minor == decimal.Truncate(minor) ? (long)minor : null;
-    }
-
-    /// <summary>
-    /// Gets how many minor units make one unit of a currency.
-    /// </summary>
-    /// <param name="currency">The currency.</param>
-    /// <returns>1 for a currency with no decimals, 100 for two, and so on.</returns>
-    private static decimal Factor(FlutterwaveCurrency currency)
-    {
-        var factor = 1m;
-        for (var place = 0; place < currency.Exponent; place++)
-        {
-            factor *= Ten;
-        }
-
-        return factor;
     }
 }
