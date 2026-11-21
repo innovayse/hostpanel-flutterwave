@@ -17,6 +17,11 @@ internal static class FlutterwaveOperations
     public const string VerifyTransaction = "verify transaction";
 
     /// <summary>
+    /// Verifying a transaction by the id Flutterwave gave it, which a refund uses when the host recorded that id.
+    /// </summary>
+    public const string VerifyTransactionById = "verify transaction by id";
+
+    /// <summary>
     /// Listing the refunds of a transaction.
     /// </summary>
     public const string ListRefunds = "list refunds";

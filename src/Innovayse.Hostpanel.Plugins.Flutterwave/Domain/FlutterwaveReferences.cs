@@ -88,6 +88,24 @@ internal static class FlutterwaveReferences
     }
 
     /// <summary>
+    /// Tells whether a reference is one this plugin could have issued: its prefix, an order number of the allowed
+    /// characters and length, and a session start. A reference of any other shape came from somewhere else.
+    /// </summary>
+    /// <param name="reference">The reference to test.</param>
+    /// <returns><see langword="true"/> when <see cref="ForPayment"/> could have built the reference.</returns>
+    public static bool IsIssued(string reference)
+    {
+        // A readable session start proves the prefix and a separator after it, so the order number can be cut out.
+        if (StartedAt(reference) is null)
+        {
+            return false;
+        }
+
+        var orderNumber = reference[Prefix.Length..reference.LastIndexOf(StampSeparator)];
+        return orderNumber.Length is > 0 and <= MaxOrderNumberLength && orderNumber.All(IsAllowed);
+    }
+
+    /// <summary>
     /// Tells whether a character may appear in an order number.
     /// </summary>
     /// <param name="character">The character.</param>

@@ -37,6 +37,12 @@ internal static class FlutterwaveConfigKeys
     public const string CheckoutTitle = "checkout_title";
 
     /// <summary>
+    /// The secret hash the merchant set for webhooks in the Flutterwave dashboard; stored encrypted by the host. Empty
+    /// means the plugin accepts no webhook.
+    /// </summary>
+    public const string WebhookSecretHash = "webhook_secret_hash";
+
+    /// <summary>
     /// The https address of the logo shown on the checkout page; empty leaves Flutterwave's own.
     /// </summary>
     public const string CheckoutLogo = "checkout_logo";

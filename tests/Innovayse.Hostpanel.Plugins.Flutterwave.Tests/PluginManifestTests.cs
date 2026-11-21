@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
@@ -71,16 +72,23 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin declares no capability, no route and no external origin: settlement is the host polling the status,
-    /// so there is no webhook to receive, and the plugin has no page of its own.
+    /// The plugin declares the endpoints capability and one callback route, the webhook, and the gateway implements the
+    /// contract behind it. The route has no permission and does not stream; the plugin has no page of its own and no
+    /// external origin.
     /// </summary>
     [Fact]
-    public void Manifest_WhenRead_DeclaresNoCapabilitiesRoutesOrOrigins()
+    public void Manifest_WhenRead_DeclaresTheEndpointsCapabilityAndTheWebhookRoute()
     {
         var manifest = Load();
 
-        Assert.Empty(manifest.Capabilities);
-        Assert.Empty(manifest.Api.Callbacks);
+        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
+        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(FlutterwavePaymentGateway)));
+        var route = Assert.Single(manifest.Api.Callbacks);
+        Assert.Equal(PluginRouteMethod.Post, route.Method);
+        Assert.Equal("/webhook", route.Path);
+        Assert.Null(route.Permission);
+        Assert.False(route.Streaming);
+        Assert.Empty(manifest.Api.CallbackProblems());
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
         Assert.Empty(manifest.ExternalOrigins);
@@ -139,7 +147,7 @@ public sealed class PluginManifestTests
     /// <summary>
     /// The settings are typed: the key is a secret, the mode is a select of test and live, and the key, the mode and
     /// the currency are required while the customer e-mail fallback and the three checkout settings are optional
-    /// text.
+    /// text, and the webhook secret hash is an optional secret.
     /// </summary>
     [Fact]
     public void Manifest_WhenRead_DeclaresTypedSettings()
@@ -164,8 +172,13 @@ public sealed class PluginManifestTests
         Assert.Equal(PluginSettingType.Select, settings[FlutterwaveConfigKeys.Currency].Type);
         Assert.All(optional, key => Assert.Equal(PluginSettingType.Text, settings[key].Type));
         Assert.All(optional, key => Assert.False(settings[key].Required));
+
+        var webhook = settings[FlutterwaveConfigKeys.WebhookSecretHash];
+        Assert.Equal(PluginSettingType.Secret, webhook.Type);
+        Assert.False(webhook.Required);
         Assert.All(
-            settings.Values.Where(setting => !optional.Contains(setting.Key)),
+            settings.Values.Where(
+                setting => !optional.Contains(setting.Key) && setting.Key != FlutterwaveConfigKeys.WebhookSecretHash),
             setting => Assert.True(setting.Required));
     }
 
@@ -185,6 +198,7 @@ public sealed class PluginManifestTests
             FlutterwaveConfigKeys.PaymentOptions,
             FlutterwaveConfigKeys.CheckoutTitle,
             FlutterwaveConfigKeys.CheckoutLogo,
+            FlutterwaveConfigKeys.WebhookSecretHash,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

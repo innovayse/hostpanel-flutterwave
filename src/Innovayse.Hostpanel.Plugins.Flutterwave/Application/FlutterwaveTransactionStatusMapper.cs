@@ -73,21 +73,27 @@ internal static class FlutterwaveTransactionStatusMapper
 
     /// <summary>
     /// Decides whether a transaction is the one asked for: it names the requested <c>tx_ref</c>, the configured
-    /// currency and an id to refund it by. This is the one place that decides it.
+    /// currency and an id to refund it by, and, when the transaction was asked for by its id, that same id. This is the
+    /// one place that decides it.
     /// </summary>
     /// <param name="transaction">The transaction as Flutterwave reports it.</param>
     /// <param name="requestedReference">The <c>tx_ref</c> the host asked about.</param>
     /// <param name="currency">The currency this plugin is configured to charge in.</param>
+    /// <param name="requestedId">
+    /// The id the transaction was asked for by, or <see langword="null"/> when it was asked for by its reference.
+    /// </param>
     /// <returns>
     /// Flutterwave's id of the transaction, or <see langword="null"/> when the answer is not the one asked for.
     /// </returns>
     public static long? TransactionIdOf(
         FlutterwaveTransaction transaction,
         string requestedReference,
-        FlutterwaveCurrency currency)
+        FlutterwaveCurrency currency,
+        long? requestedId = null)
     {
         var matches = string.Equals(transaction.Reference, requestedReference, StringComparison.Ordinal)
-            && string.Equals(transaction.CurrencyCode, currency.Alpha, StringComparison.Ordinal);
+            && string.Equals(transaction.CurrencyCode, currency.Alpha, StringComparison.Ordinal)
+            && (requestedId is null || transaction.Id == requestedId);
         return matches && transaction.Id is > 0 ? transaction.Id : null;
     }
 

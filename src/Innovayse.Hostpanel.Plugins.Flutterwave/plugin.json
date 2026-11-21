@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "flutterwave",
   "name": "Flutterwave",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Innovayse",
   "description": "Hosted checkout payments through Flutterwave Standard, with refunds.",
   "type": "Payment",
@@ -17,6 +17,12 @@
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-flutterwave#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-flutterwave/issues",
+  "capabilities": ["endpoints"],
+  "api": {
+    "callbacks": [
+      { "method": "post", "path": "/webhook" }
+    ]
+  },
   "showInIntegrations": true,
   "integrationsCategory": "Payment Gateways",
   "settings": [
@@ -91,6 +97,13 @@
       "type": "text",
       "required": false,
       "description": "setting.checkoutLogo.help"
+    },
+    {
+      "key": "webhook_secret_hash",
+      "label": "setting.webhookSecretHash",
+      "type": "secret",
+      "required": false,
+      "description": "setting.webhookSecretHash.help"
     }
   ],
   "locales": {
@@ -110,7 +123,9 @@
       "setting.checkoutTitle": "Checkout title",
       "setting.checkoutTitle.help": "The title at the top of the checkout page. Empty uses the Flutterwave default.",
       "setting.checkoutLogo": "Checkout logo",
-      "setting.checkoutLogo.help": "The https address of the logo shown on the checkout page. Empty uses the Flutterwave default."
+      "setting.checkoutLogo.help": "The https address of the logo shown on the checkout page. Empty uses the Flutterwave default.",
+      "setting.webhookSecretHash": "Webhook secret hash",
+      "setting.webhookSecretHash.help": "Optional. Payments are settled by checking Flutterwave in any case, and a webhook only makes that happen sooner. To use it, type a secret hash of your choice here and the same value in the Flutterwave dashboard, Settings, Webhooks, Secret hash, and set the webhook URL there to https://<your panel>/api/plugins/flutterwave/callback/webhook. Empty means every webhook is refused."
     },
     "ru": {
       "setting.secretKey": "Секретный ключ",
@@ -128,7 +143,9 @@
       "setting.checkoutTitle": "Заголовок страницы оплаты",
       "setting.checkoutTitle.help": "Заголовок вверху страницы оплаты. Пусто: используется заголовок Flutterwave.",
       "setting.checkoutLogo": "Логотип страницы оплаты",
-      "setting.checkoutLogo.help": "https-адрес логотипа на странице оплаты. Пусто: используется логотип Flutterwave."
+      "setting.checkoutLogo.help": "https-адрес логотипа на странице оплаты. Пусто: используется логотип Flutterwave.",
+      "setting.webhookSecretHash": "Секретный хеш вебхука",
+      "setting.webhookSecretHash.help": "Необязательно. Платежи в любом случае подтверждаются проверкой во Flutterwave, а вебхук лишь ускоряет это. Чтобы его использовать, введите здесь секретный хеш по своему выбору и то же значение в панели Flutterwave, Settings, Webhooks, Secret hash, а там же укажите адрес вебхука https://<ваша панель>/api/plugins/flutterwave/callback/webhook. Пусто: каждый вебхук отклоняется."
     },
     "hy": {
       "setting.secretKey": "Գաղտնի բանալի",
@@ -146,7 +163,9 @@
       "setting.checkoutTitle": "Վճարման էջի վերնագիր",
       "setting.checkoutTitle.help": "Վճարման էջի վերևի վերնագիրը։ Դատարկի դեպքում օգտագործվում է Flutterwave-ի վերնագիրը։",
       "setting.checkoutLogo": "Վճարման էջի լոգո",
-      "setting.checkoutLogo.help": "Վճարման էջում ցուցադրվող լոգոյի https հասցեն։ Դատարկի դեպքում օգտագործվում է Flutterwave-ի լոգոն։"
+      "setting.checkoutLogo.help": "Վճարման էջում ցուցադրվող լոգոյի https հասցեն։ Դատարկի դեպքում օգտագործվում է Flutterwave-ի լոգոն։",
+      "setting.webhookSecretHash": "Webhook-ի գաղտնի հեշ",
+      "setting.webhookSecretHash.help": "Ըստ ցանկության։ Վճարումները ամեն դեպքում հաստատվում են Flutterwave-ի ստուգմամբ, իսկ webhook-ը միայն արագացնում է այն։ Օգտագործելու համար այստեղ գրեք ձեր ընտրած գաղտնի հեշը և նույն արժեքը Flutterwave-ի վահանակում՝ Settings, Webhooks, Secret hash, և նույն տեղում նշեք webhook-ի հասցեն՝ https://<ձեր վահանակը>/api/plugins/flutterwave/callback/webhook։ Դատարկի դեպքում յուրաքանչյուր webhook մերժվում է։"
     }
   }
 }

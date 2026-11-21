@@ -21,11 +21,18 @@ public sealed class FlutterwaveRequestsTests
     /// Builds the instruction of a payment of 10.50 dollars.
     /// </summary>
     /// <param name="description">The description, or <see langword="null"/> for none.</param>
+    /// <param name="payerName">The payer name, or <see langword="null"/> for none.</param>
+    /// <param name="payerPhone">The payer phone, or <see langword="null"/> for none.</param>
     /// <returns>The instruction.</returns>
-    private static PaymentInstruction Instruction(string? description)
+    private static PaymentInstruction Instruction(
+        string? description, string? payerName = null, string? payerPhone = null)
     {
         return new PaymentInstruction(
-            FlutterwaveSamples.OrderNumber, 1050, "https://panel.example.com/return", description, "en");
+            FlutterwaveSamples.OrderNumber, 1050, "https://panel.example.com/return", description, "en")
+        {
+            PayerName = payerName,
+            PayerPhone = payerPhone,
+        };
     }
 
     /// <summary>
@@ -71,6 +78,72 @@ public sealed class FlutterwaveRequestsTests
             FlutterwaveSessions.LifetimeMinutes,
             root.GetProperty("configurations").GetProperty("session_duration").GetInt32());
         Assert.Equal("Invoice 42", root.GetProperty("customizations").GetProperty("description").GetString());
+    }
+
+    /// <summary>
+    /// The amount is written with the scale of its currency: two decimals for the dollar, none for the Ugandan shilling.
+    /// The text is pinned because a JSON reader would hide the scale.
+    /// </summary>
+    [Fact]
+    public void CreatePayment_WritesTheAmountWithTheScaleOfTheCurrency()
+    {
+        var shilling = FlutterwaveCurrencies.FromAlpha("UGX")
+            ?? throw new InvalidOperationException("UGX is not a currency of the plugin.");
+        var checkout = new FlutterwaveCheckoutSettings(null, null, null);
+
+        var dollars = Payment(Instruction(null));
+        var shillings = FlutterwaveRequests.CreatePayment(
+            Instruction(null), FlutterwaveSamples.Reference, shilling, GatewayHarness.CustomerEmail, checkout);
+
+        Assert.Contains("\"amount\":10.50,", dollars);
+        Assert.Contains("\"amount\":1050,", shillings);
+    }
+
+    /// <summary>
+    /// A payment with no payer name and no payer phone, or only blank ones, sends the customer with the e-mail alone.
+    /// </summary>
+    /// <param name="name">The payer name.</param>
+    /// <param name="phone">The payer phone.</param>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", "   ")]
+    [InlineData("  ", "")]
+    public void CreatePayment_WithoutAPayerNameOrPhone_SendsOnlyTheEmail(string? name, string? phone)
+    {
+        var json = Payment(Instruction(null, name, phone));
+
+        using var body = JsonDocument.Parse(json);
+        var customer = body.RootElement.GetProperty("customer");
+        Assert.Equal(new[] { "email" }, customer.EnumerateObject().Select(member => member.Name).ToArray());
+    }
+
+    /// <summary>
+    /// The payer name and phone are sent trimmed under the names Flutterwave documents, each one alone or both
+    /// together.
+    /// </summary>
+    /// <param name="name">The payer name.</param>
+    /// <param name="phone">The payer phone.</param>
+    /// <param name="expected">The member names the customer must carry.</param>
+    [Theory]
+    [InlineData(" Ada Lovelace ", null, "email,name")]
+    [InlineData(null, " +233201234567 ", "email,phonenumber")]
+    [InlineData("Ada Lovelace", "+233201234567", "email,name,phonenumber")]
+    public void CreatePayment_WithAPayerNameOrPhone_SendsThemTrimmed(string? name, string? phone, string expected)
+    {
+        var json = Payment(Instruction(null, name, phone));
+
+        using var body = JsonDocument.Parse(json);
+        var customer = body.RootElement.GetProperty("customer");
+        Assert.Equal(expected, string.Join(",", customer.EnumerateObject().Select(member => member.Name)));
+        if (name is not null)
+        {
+            Assert.Equal("Ada Lovelace", customer.GetProperty("name").GetString());
+        }
+
+        if (phone is not null)
+        {
+            Assert.Equal("+233201234567", customer.GetProperty("phonenumber").GetString());
+        }
     }
 
     /// <summary>

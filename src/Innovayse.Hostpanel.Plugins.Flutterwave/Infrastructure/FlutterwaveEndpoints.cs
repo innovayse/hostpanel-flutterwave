@@ -44,6 +44,11 @@ internal static class FlutterwaveEndpoints
     private const string RefundSegment = "refund";
 
     /// <summary>
+    /// The last segment of the path that verifies a transaction by its id.
+    /// </summary>
+    private const string VerifySegment = "verify";
+
+    /// <summary>
     /// The query key that carries the merchant's reference.
     /// </summary>
     private const string ReferenceKey = "tx_ref";
@@ -61,6 +66,16 @@ internal static class FlutterwaveEndpoints
     public static string VerifyByReference(string reference)
     {
         return $"{VerifyByReferencePath}?{ReferenceKey}={Uri.EscapeDataString(reference)}";
+    }
+
+    /// <summary>
+    /// Gets the path that verifies a transaction by the id Flutterwave gave it.
+    /// </summary>
+    /// <param name="transactionId">Flutterwave's id of the transaction.</param>
+    /// <returns>The path.</returns>
+    public static string VerifyById(long transactionId)
+    {
+        return $"{Transactions}/{transactionId.ToString(CultureInfo.InvariantCulture)}/{VerifySegment}";
     }
 
     /// <summary>

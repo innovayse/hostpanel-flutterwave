@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Domain;
@@ -22,6 +23,21 @@ public sealed class FlutterwaveCurrenciesTests
         var currency = FlutterwaveCurrencies.FromAlpha(code);
 
         Assert.Equal(new FlutterwaveCurrency(code, numeric), currency);
+    }
+
+    /// <summary>
+    /// Every offered currency has a minor unit in the SDK table, so a currency added to the manifest without one fails
+    /// here instead of at the first payment.
+    /// </summary>
+    [Fact]
+    public void All_WhenInspected_AreKnownToThePluginMoneyTable()
+    {
+        var unknown = FlutterwaveCurrencies.All
+            .Where(currency => !PluginMoney.TryGetMinorUnitDigits(currency.Numeric, out _))
+            .Select(currency => currency.Alpha)
+            .ToList();
+
+        Assert.Empty(unknown);
     }
 
     /// <summary>

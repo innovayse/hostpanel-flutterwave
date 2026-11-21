@@ -23,7 +23,7 @@ internal static class FlutterwaveRequests
 
     /// <summary>
     /// Builds the body that creates a hosted checkout link: the amount in the currency itself, the payer's return
-    /// address, the customer Flutterwave requires, how long the page lives and what the merchant chose for the page.
+    /// address, the customer Flutterwave requires (with the payer's name and phone number when the host passes them), how long the page lives and what the merchant chose for the page.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="reference">The <c>tx_ref</c> of the payment.</param>
@@ -50,7 +50,8 @@ internal static class FlutterwaveRequests
             FlutterwaveAmounts.ToDecimal(instruction.AmountMinor, currency),
             currency.Alpha,
             instruction.ReturnUrl,
-            new FlutterwaveCustomerWire(customerEmail),
+            new FlutterwaveCustomerWire(
+                customerEmail, TrimmedOrNull(instruction.PayerName), TrimmedOrNull(instruction.PayerPhone)),
             new FlutterwaveConfigurationsWire(FlutterwaveSessions.LifetimeMinutes),
             checkout.PaymentOptions,
             customizations);
@@ -68,6 +69,18 @@ internal static class FlutterwaveRequests
     {
         var body = new FlutterwaveRefundRequestWire(FlutterwaveAmounts.ToDecimal(amountMinor, currency), comment);
         return JsonSerializer.Serialize(body);
+    }
+
+    /// <summary>
+    /// Trims a personal detail of the payer, so a blank one is left out of the request instead of sent empty. No length
+    /// or format is checked: Flutterwave documents none, and it refuses a value it does not accept.
+    /// </summary>
+    /// <param name="value">The value, which may be <see langword="null"/>.</param>
+    /// <returns>The trimmed value, or <see langword="null"/> when it is missing or blank.</returns>
+    private static string? TrimmedOrNull(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
     /// <summary>
