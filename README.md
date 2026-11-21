@@ -32,7 +32,7 @@ Flutterwave's refusal of a reference it already holds; the earlier link, if it w
 ends. An order number may hold only letters, digits, hyphens and underscores, at most 60 characters; any other is refused before
 a call is made. The return address must be an absolute `https` address.
 
-Amounts: Flutterwave writes an amount in the currency itself, with decimals (`10.5` for ten dollars and fifty cents, `1500` for
+Amounts: Flutterwave writes an amount in the currency itself, with decimals (`10.50` for ten dollars and fifty cents, `1500` for
 1500 shillings in a currency without decimals), and the host counts in minor units. The plugin converts exactly in both
 directions with the decimals of the currency (ISO 4217). An amount Flutterwave reports that is not a whole number of minor units, is
 not above zero or does not fit a 64 bit integer is never rounded and never wrapped: the payment stays pending.

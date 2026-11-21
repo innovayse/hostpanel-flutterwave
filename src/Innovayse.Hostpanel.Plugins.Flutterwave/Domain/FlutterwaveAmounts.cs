@@ -5,7 +5,7 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 /// <summary>
 /// The conversion between the host's integer minor units and Flutterwave's decimal amounts. Flutterwave writes an
-/// amount in the currency itself (<c>10.5</c> for ten dollars and fifty cents, <c>1050</c> for 1050 francs), as a JSON
+/// amount in the currency itself (<c>10.50</c> for ten dollars and fifty cents, <c>1050</c> for 1050 francs), as a JSON
 /// number the plugin reads as a <see cref="decimal"/>. The arithmetic and the minor unit digits of the currency are the
 /// SDK's <see cref="PluginMoney"/>; what stays here is the step Flutterwave needs on top of it, a <see cref="decimal"/>
 /// for the wire and a refusal that answers <see langword="null"/> instead of throwing for an amount Flutterwave
