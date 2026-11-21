@@ -129,4 +129,18 @@ public sealed class FlutterwaveAmountsTests
 
         Assert.Equal(amountMinor, FlutterwaveAmounts.ToMinor(written, currency));
     }
+
+    /// <summary>
+    /// Every currency the plugin offers has its minor unit in the SDK's table, so no offered currency can fail to
+    /// convert at the first payment.
+    /// </summary>
+    [Fact]
+    public void ToDecimal_WithEveryOfferedCurrency_ConvertsOneMinorUnitBackExactly()
+    {
+        Assert.NotEmpty(FlutterwaveCurrencies.All);
+        foreach (var currency in FlutterwaveCurrencies.All)
+        {
+            Assert.Equal(1L, FlutterwaveAmounts.ToMinor(FlutterwaveAmounts.ToDecimal(1L, currency), currency));
+        }
+    }
 }

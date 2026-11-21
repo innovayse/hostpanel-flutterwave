@@ -11,7 +11,7 @@ request. It uses the Flutterwave **v3** API. It is an external plugin: a separat
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `flutterwave`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -32,7 +32,7 @@ Flutterwave's refusal of a reference it already holds; the earlier link, if it w
 ends. An order number may hold only letters, digits, hyphens and underscores, at most 60 characters; any other is refused before
 a call is made. The return address must be an absolute `https` address.
 
-Amounts: Flutterwave writes an amount in the currency itself, with decimals (`10.5` for ten dollars and fifty cents, `1500` for
+Amounts: Flutterwave writes an amount in the currency itself, with decimals (`10.50` for ten dollars and fifty cents, `1500` for
 1500 shillings in a currency without decimals), and the host counts in minor units. The plugin converts exactly in both
 directions with the decimals of the currency (ISO 4217). An amount Flutterwave reports that is not a whole number of minor units, is
 not above zero or does not fit a 64 bit integer is never rounded and never wrapped: the payment stays pending.
