@@ -6,6 +6,27 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+### Added
+
+- More than one currency. The new setting `additional_currencies` (a comma separated list, for example `EUR,KES`) adds currencies to the main `currency`; the plugin answers `AcceptsCurrency` for exactly those, and a payment or refund the host states in one of them (`PaymentInstruction.Currency`, `RefundInstruction.Currency`, SDK 3.19.0) is made in that currency with its own decimals. A currency outside the list is refused before any call, and a status call reads the currency from the transaction and credits it only when it is one of those. With no additional currency nothing changes. English, Russian and Armenian texts.
+- Refund state. The gateway implements `IPaymentRefundStatePlugin`: `StartRefundAsync` makes the refund with the same retry rules as `RefundAsync` and reports where it stands, and `GetRefundStateAsync` reads that refund from the refund list of its transaction. Only a channel specific completed status (`completed-mpgs`, `completed-momo`, `completed-bank-transfer`, `completed-offline`, `completed-preauth`) is completed; the plain `completed` word (initiated, waiting for disbursement), the pending words, processing and a word nobody knows are pending, and `failed` is failed, so the host holds the amount as reserved until the money has gone.
+- `meta.order_number` on a hosted payment: the host's order number, kept with the transaction and shown in the Flutterwave dashboard.
+
+### Changed
+
+- Built on `Hostpanel.Sdk` 3.19.0 (`sdkPackageVersion` 3.19.0). `minHostVersion` is now 0.12.0, the first host release that sends the payment currency and handles the refund state capability.
+- A payment whose payer e-mail the host does not pass, or passes as something that is not a plain address, is refused before any call. Every such payer used to be recorded at Flutterwave as one customer under the fallback address.
+
+### Removed
+
+- The `customer_email` setting. The host passes the payer's own address from 0.8.0, so the fallback is never needed on 0.12.0. A value stored under that key is ignored.
+
+### Not done
+
+- Saved cards and tokenised charges, a reversal state from chargebacks, ending a session at the host and the session start without the reference, and shared helpers: each waits for the SDK or for Flutterwave, as the README says under "Not implemented".
+
 ## [1.3.0] - 2026-11-21
 
 ### Added

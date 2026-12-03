@@ -146,7 +146,7 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The settings are typed: the key is a secret, the mode is a select of test and live, and the key, the mode and
-    /// the currency are required while the customer e-mail fallback and the three checkout settings are optional
+    /// the currency are required while the additional currencies and the three checkout settings are optional
     /// text, and the webhook secret hash is an optional secret.
     /// </summary>
     [Fact]
@@ -155,7 +155,7 @@ public sealed class PluginManifestTests
         var settings = Load().GetSettings().ToDictionary(s => s.Key);
         string[] optional =
         [
-            FlutterwaveConfigKeys.CustomerEmail,
+            FlutterwaveConfigKeys.AdditionalCurrencies,
             FlutterwaveConfigKeys.PaymentOptions,
             FlutterwaveConfigKeys.CheckoutTitle,
             FlutterwaveConfigKeys.CheckoutLogo,
@@ -194,7 +194,7 @@ public sealed class PluginManifestTests
             FlutterwaveConfigKeys.SecretKey,
             FlutterwaveConfigKeys.Mode,
             FlutterwaveConfigKeys.Currency,
-            FlutterwaveConfigKeys.CustomerEmail,
+            FlutterwaveConfigKeys.AdditionalCurrencies,
             FlutterwaveConfigKeys.PaymentOptions,
             FlutterwaveConfigKeys.CheckoutTitle,
             FlutterwaveConfigKeys.CheckoutLogo,

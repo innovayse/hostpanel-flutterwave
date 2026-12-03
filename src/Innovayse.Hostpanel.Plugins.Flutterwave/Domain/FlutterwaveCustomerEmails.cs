@@ -5,8 +5,7 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 
 /// <summary>
 /// Checks the e-mail address the plugin sends to Flutterwave as the customer of a payment. Flutterwave requires one:
-/// it is the payer's address from the host's payment instruction, or the one the merchant sets for a payer whose
-/// address the host does not pass.
+/// it is the payer's address from the host's payment instruction, and a payer without a usable one is refused.
 /// </summary>
 internal static class FlutterwaveCustomerEmails
 {

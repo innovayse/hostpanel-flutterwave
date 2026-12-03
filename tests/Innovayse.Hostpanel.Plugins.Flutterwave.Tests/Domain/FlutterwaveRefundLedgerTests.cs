@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support;
@@ -249,5 +250,39 @@ public sealed class FlutterwaveRefundLedgerTests
         };
 
         Assert.Throws<InvalidOperationException>(() => Read(refund));
+    }
+
+    /// <summary>
+    /// Only a channel specific completed status says the money reached the payer; the plain completed word, every
+    /// pending word, processing and a word nobody knows are pending, and failed is failed.
+    /// </summary>
+    /// <param name="status">The parsed status.</param>
+    /// <param name="expected">The state the host tracks.</param>
+    [Theory]
+    [InlineData(FlutterwaveRefundStatus.CompletedBankTransfer, PaymentRefundState.Completed)]
+    [InlineData(FlutterwaveRefundStatus.CompletedMomo, PaymentRefundState.Completed)]
+    [InlineData(FlutterwaveRefundStatus.CompletedMpgs, PaymentRefundState.Completed)]
+    [InlineData(FlutterwaveRefundStatus.CompletedOffline, PaymentRefundState.Completed)]
+    [InlineData(FlutterwaveRefundStatus.CompletedPreauth, PaymentRefundState.Completed)]
+    [InlineData(FlutterwaveRefundStatus.Completed, PaymentRefundState.Pending)]
+    [InlineData(FlutterwaveRefundStatus.PendingMomo, PaymentRefundState.Pending)]
+    [InlineData(FlutterwaveRefundStatus.PendingBankTransfer, PaymentRefundState.Pending)]
+    [InlineData(FlutterwaveRefundStatus.PendingMpgs, PaymentRefundState.Pending)]
+    [InlineData(FlutterwaveRefundStatus.Processing, PaymentRefundState.Pending)]
+    [InlineData(FlutterwaveRefundStatus.Unknown, PaymentRefundState.Pending)]
+    [InlineData(FlutterwaveRefundStatus.Failed, PaymentRefundState.Failed)]
+    public void StateOf_WithAStatus_ReadsTheStateTheHostTracks(
+        FlutterwaveRefundStatus status, PaymentRefundState expected)
+    {
+        Assert.Equal(expected, FlutterwaveRefundLedger.StateOf(status));
+    }
+
+    /// <summary>
+    /// A value that is not a defined status is refused.
+    /// </summary>
+    [Fact]
+    public void StateOf_WithAnUndefinedStatus_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlutterwaveRefundLedger.StateOf((FlutterwaveRefundStatus)99));
     }
 }

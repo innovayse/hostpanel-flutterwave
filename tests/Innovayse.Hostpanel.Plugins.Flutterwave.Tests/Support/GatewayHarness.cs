@@ -16,7 +16,7 @@ internal sealed class GatewayHarness
     public const string SecretKey = "FLWSECK_TEST-secret-VALUE-X";
 
     /// <summary>
-    /// The customer e-mail every harness is configured with.
+    /// The payer e-mail the sample payment instructions carry.
     /// </summary>
     public const string CustomerEmail = "billing@example.com";
 
@@ -31,7 +31,6 @@ internal sealed class GatewayHarness
             [Key(FlutterwaveConfigKeys.SecretKey)] = SecretKey,
             [Key(FlutterwaveConfigKeys.Mode)] = "test",
             [Key(FlutterwaveConfigKeys.Currency)] = "USD",
-            [Key(FlutterwaveConfigKeys.CustomerEmail)] = CustomerEmail,
         };
         foreach (var (name, value) in overrides ?? new Dictionary<string, string?>())
         {

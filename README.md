@@ -11,7 +11,7 @@ request. It uses the Flutterwave **v3** API. It is an external plugin: a separat
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `flutterwave`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -46,8 +46,8 @@ Configured on the Integrations page after installing the plugin.
 |---|---|---|---|
 | `secret_key` | secret | yes | The secret key from Flutterwave, Settings, API keys. Stored encrypted by the host and never logged. A test key starts with `FLWSECK_TEST-` and is the only key accepted while the mode is `test`; a live key starts with `FLWSECK-` and is the only key accepted with `live`. Any other key is refused before any call, so a live key is never sent as a test key, a test key never as a live key and a key of unknown origin never anywhere. |
 | `mode` | select: `test`, `live` | yes | Environment. An empty value means test; any other value, including `Live` or ` live`, is refused, so a typo cannot reach live money. Flutterwave serves both from `https://api.flutterwave.com`, so the mode only decides which key prefix is accepted. The option labels are translated into English, Russian and Armenian. |
-| `currency` | select (15 currencies) | yes | The one currency the plugin charges in, written exactly as the select offers it (`USD`, not `usd`). The host offers Flutterwave only for invoices in this currency. |
-| `customer_email` | text | no | The fallback e-mail address sent to Flutterwave as the customer of a payment whose payer address the host does not pass, see below. |
+| `currency` | select (15 currencies) | yes | The main currency the plugin charges in, written exactly as the select offers it (`USD`, not `usd`). It is the currency of a payment or refund for which the host states none. |
+| `additional_currencies` | text | no | Further currencies the plugin charges in, a comma separated list of the codes the `currency` select offers, written the same way (`EUR,KES`), none repeated and none unknown, or the plugin stops with an error naming the setting. The host offers Flutterwave for an invoice in the main currency or in one of these (`AcceptsCurrency`), and your Flutterwave account must accept the currency. A payment or refund is made in the currency the host states (`PaymentInstruction.Currency`, `RefundInstruction.Currency`, SDK 3.19.0) with that currency's decimals. |
 | `payment_options` | text | no | The payment methods the checkout page offers, a comma separated list of the names Flutterwave documents for `payment_options`, for example `card,mpesa,mobilemoneyghana,ussd,banktransfer,account`. Each name is lower case letters only, at most 32 characters, at most 20 names, none repeated; anything else is refused before any call. The plugin keeps no list of method names of its own, because Flutterwave adds them over time and refuses one it does not know. Empty leaves the choice to the Flutterwave dashboard. |
 | `checkout_title` | text | no | The title at the top of the checkout page (`customizations.title`), cut to 100 characters. Empty leaves Flutterwave's own. |
 | `checkout_logo` | text | no | The address of the logo on the checkout page (`customizations.logo`): one absolute `https` address with no credentials, at most 2048 characters, or the payment is refused before any call. Empty leaves Flutterwave's own. |
@@ -59,12 +59,14 @@ so a live key pasted while the mode says test, or the reverse, stops the plugin 
 failing at Flutterwave. Deriving the mode from the key would remove that guard, so both stay.
 
 **The customer e-mail is the payer's own.** Flutterwave requires an e-mail address for every hosted payment. The host's payment
-instruction carries the e-mail of the client the invoice belongs to (`PaymentInstruction.PayerEmail`, SDK 3.7.0), and the plugin sends
-that address as the customer. The `customer_email` setting is only the fallback for a payer whose address the host does not pass:
-it is not required, but a payment with neither address is refused before any call. Its value must be a plain address: one
-address, with no display name. The host fills `PaymentInstruction.PayerEmail` from 0.8.0 (innovayse/hostpanel#1351), so the setting
-is only for a client who has no address on file. The payer's address is personal data, so the plugin sends it only to Flutterwave
-and never writes it to a log or an error message.
+instruction carries the e-mail of the client the invoice belongs to (`PaymentInstruction.PayerEmail`, filled by the host from 0.8.0,
+innovayse/hostpanel#1351), and the plugin sends that address as the customer. A payment with no address, or one that is not a plain
+address (one address, no display name), is refused before any call: a shared fallback address would record every such payer at
+Flutterwave as one customer. The address is personal data, so the plugin sends it only to Flutterwave and never writes it to a log
+or an error message. The `customer_email` setting of earlier versions is gone, and a value stored under it is ignored.
+
+**The order number.** The host's order number is also sent as `meta.order_number`, so a transaction in the Flutterwave dashboard
+can be tied back to the host.
 
 **The payer's name and phone number.** When the host passes `PaymentInstruction.PayerName` and `PayerPhone`, the plugin sends them
 trimmed as `customer.name` and `customer.phonenumber`, which the Standard customer documents as optional; a blank value is left
@@ -91,7 +93,7 @@ pending and a warning is logged; any other status is pending without a warning:
 
 - Flutterwave calls its status `successful`, exactly that word in lower case;
 - the answer names the requested `tx_ref`, exactly;
-- the answer names the configured currency, exactly as the setting spells it (`usd` is not `USD`);
+- the answer names the main currency or one of the additional currencies, exactly as the settings spell them (`usd` is not `USD`); a transaction in any other currency stays pending;
 - the answer carries an id, which a refund is made by;
 - the amount is a positive whole number of minor units.
 
@@ -127,7 +129,18 @@ What the plugin does about it:
 
 ## Refunds
 
-The host calls `RefundAsync(RefundInstruction)`. Flutterwave has no idempotency key for a refund, so the plugin recognises a retry
+The host calls `RefundAsync(RefundInstruction)`, or, because the plugin implements `IPaymentRefundStatePlugin` (SDK 3.19.0),
+`StartRefundAsync`, which makes the same refund under the same retry rules and answers where it stands, and later
+`GetRefundStateAsync(instruction, refundId)`, which reads that refund from the refund list of its transaction and changes nothing.
+The reference is Flutterwave's refund id. Only a channel specific completed status (`completed-mpgs`, `completed-momo`,
+`completed-bank-transfer`, `completed-offline`, `completed-preauth`) is completed. The plain `completed` word is described by
+Flutterwave as a refund that was initiated, so it is pending with the pending words and `processing`; so is a word the plugin
+does not know, because the host must not close a refund it cannot prove. `failed` is failed. A refund that is already `failed` when it is
+created is refused, as with `RefundAsync`. The refund list is read rather than `GET /v3/refunds/{id}`, because Flutterwave's v3
+reference is inconsistent about whether that call takes a refund id or a transaction id. The refund is made in the currency the
+host states in `RefundInstruction.Currency`, or in the main currency when it states none.
+
+Flutterwave has no idempotency key for a refund, so the plugin recognises a retry Flutterwave has no idempotency key for a refund, so the plugin recognises a retry
 itself, and always before it sends anything:
 
 1. It verifies the transaction. When the host recorded the transaction id of the payment (`RefundInstruction.TransactionId`, the id
@@ -181,7 +194,7 @@ The plugin handles no refund event.
    `PluginSigning__OperatorKeys__0__PublicKey` (the key id and public key are published with the download). A package
    signed with an unknown key is refused with `PLUGIN_SIGNATURE_KEY_UNKNOWN`.
 3. In Hostpanel open Settings, Plugin Manager, Install Plugin and upload the ZIP. Restart from the banner.
-4. Open Integrations, the Flutterwave card, enter the secret key, the currency and, as a fallback, the customer e-mail, choose test first and, if you want, the payment
+4. Open Integrations, the Flutterwave card, enter the secret key and the currency (and any additional currencies), choose test first and, if you want, the payment
    methods, the checkout title and the logo, then save and enable.
 
 ## Testing against the test mode
@@ -302,7 +315,7 @@ listed refund and the `id` filter of `GET /v3/refunds`. Each is described below 
   confirmed against a published list. Check each name you set with a test account.
 - A transaction that has been refunded in full may no longer read as `successful`; the plugin therefore recognises a retry before it
   checks the status.
-- The currencies in the `currency` setting are all accepted for hosted checkout by your account and take amounts with the decimals
+- The currencies in the `currency` and `additional_currencies` settings are all accepted for hosted checkout by your account and take amounts with the decimals
   ISO 4217 gives them.
 
 ## API version
@@ -320,13 +333,15 @@ on v3.
   list, default and remove a customer's stored methods live from the gateway, and Flutterwave has no call that lists the tokens of
   a payer, so the plugin would have to keep them in its own store. That, and the first card save flow, need a decision and a test
   account, so they are left out.
-- The billing country, tax id, due date and invoice lines of `PaymentInstruction`, and `meta`: Flutterwave Standard
-  `POST /v3/payments` has no field for them that the plugin could use, so they are not sent.
-- Refund webhook events, which the plugin does not rely on.
+- The billing country, tax id, due date and invoice lines of `PaymentInstruction`: Flutterwave Standard
+  `POST /v3/payments` has no field for them that the plugin could use, so they are not sent. The order number is sent as `meta`.
+- A reversed payment (`GatewayPaymentState.Reversed`, SDK 3.19.0) from a chargeback. Flutterwave announces chargebacks by webhook
+  only on request, the transaction keeps reading `successful`, and the payload was not confirmed against a test account, so the
+  plugin reports no reversal. Refund webhook events are not relied on either.
 - Saved methods (`IStoredCredentialPlugin`): the only token this plugin knows is a card token of a verified transaction, there is
-  no call that lists the tokens of a payer, and the payment calls have no store of their own to keep them in. SDK 3.11.0 changed
+  no call that lists the tokens of a payer, and the payment calls have no store of their own to keep them in. SDK 3.19.0 changed
   nothing for this, and it is revisited when payment calls get a store or Flutterwave documents a token list.
-- More than one currency per plugin (the payment instruction and the status call carry no currency), a way to end a session at the
+- A way to end a session at the
   host (the status call carries no session start, so the start travels in the reference) and shared helpers for status words,
   references and the refund ledger: all wait for the SDK work tracked in innovayse/hostpanel-sdk#95.
 - Payment plans, subscriptions and virtual accounts: the host owns the renewal cycle.

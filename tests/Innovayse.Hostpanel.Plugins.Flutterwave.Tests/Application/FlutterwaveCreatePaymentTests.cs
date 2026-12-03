@@ -35,7 +35,8 @@ public sealed class FlutterwaveCreatePaymentTests
         string returnUrl = ReturnUrl,
         string? description = "Invoice 42")
     {
-        return new PaymentInstruction(orderNumber, amountMinor, returnUrl, description, "en");
+        return new PaymentInstruction(
+            orderNumber, amountMinor, returnUrl, description, "en", PayerEmail: GatewayHarness.CustomerEmail);
     }
 
     /// <summary>
@@ -94,7 +95,7 @@ public sealed class FlutterwaveCreatePaymentTests
         var harness = new GatewayHarness();
         ReplyToCreate(harness);
         var instruction = new PaymentInstruction(
-            FlutterwaveSamples.OrderNumber, 1050, ReturnUrl, "Invoice 42", "en")
+            FlutterwaveSamples.OrderNumber, 1050, ReturnUrl, "Invoice 42", "en", PayerEmail: GatewayHarness.CustomerEmail)
         {
             PayerName = "Ada Lovelace",
             PayerPhone = "+233201234567",
@@ -287,50 +288,86 @@ public sealed class FlutterwaveCreatePaymentTests
     }
 
     /// <summary>
-    /// A payer the host passes no address for, or one that is not a plain address, is sent under the customer e-mail
-    /// setting.
+    /// A payer the host passes no address for, or one that is not a plain address, is refused before anything is sent:
+    /// there is no shared fallback address that would record every such payer as one customer.
     /// </summary>
     /// <param name="payerEmail">The address on the instruction, or <see langword="null"/> for none.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
+    [InlineData("not-an-address")]
     [InlineData("Payer <payer@example.org>")]
-    public async Task CreatePaymentAsync_WithoutAUsablePayerEmail_SendsTheSetting(string? payerEmail)
+    public async Task CreatePaymentAsync_WithoutAUsablePayerEmail_RefusesBeforeAnyCall(string? payerEmail)
+    {
+        var harness = new GatewayHarness();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.CreatePaymentAsync(
+                Instruction() with { PayerEmail = payerEmail }, CancellationToken.None));
+
+        Assert.Contains("payer e-mail", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
+    /// The host's order number travels as <c>meta.order_number</c>, so the transaction can be found in the Flutterwave
+    /// dashboard from the host's side.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithAnOrderNumber_SendsItAsMeta()
     {
         var harness = new GatewayHarness();
         ReplyToCreate(harness);
 
-        await harness.Gateway.CreatePaymentAsync(
-            Instruction() with { PayerEmail = payerEmail }, CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
 
-        var sent = Assert.Single(harness.Handler.Requests);
-        using var body = JsonDocument.Parse(sent.Body);
+        using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body);
         Assert.Equal(
-            GatewayHarness.CustomerEmail, body.RootElement.GetProperty("customer").GetProperty("email").GetString());
+            FlutterwaveSamples.OrderNumber,
+            body.RootElement.GetProperty("meta").GetProperty("order_number").GetString());
     }
 
     /// <summary>
-    /// A payment with no payer address on the instruction needs a plain address in the customer e-mail setting, and is
-    /// refused before anything is sent without one.
+    /// A payment in an additional currency the host names by its numeric code is sent in that currency, with the
+    /// decimals of that currency; a currency that is neither the main nor an additional one is refused before any call.
     /// </summary>
-    /// <param name="email">The setting value.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("not-an-address")]
-    [InlineData("Billing <billing@example.com>")]
-    public async Task CreatePaymentAsync_WithoutAnyValidEmail_RefusesBeforeAnyCall(string? email)
+    [Fact]
+    public async Task CreatePaymentAsync_InAnAdditionalCurrency_ChargesInThatCurrency()
     {
         var harness = new GatewayHarness(
-            new Dictionary<string, string?> { [FlutterwaveConfigKeys.CustomerEmail] = email });
+            new Dictionary<string, string?> { [FlutterwaveConfigKeys.AdditionalCurrencies] = "KES, UGX" });
+        ReplyToCreate(harness);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction(), CancellationToken.None));
+        await harness.Gateway.CreatePaymentAsync(Instruction(amountMinor: 15050) with { Currency = "404" }, CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction() with { Currency = "978" }, CancellationToken.None));
 
-        Assert.Contains(FlutterwaveConfigKeys.CustomerEmail, ex.Message, StringComparison.Ordinal);
-        Assert.Empty(harness.Handler.Requests);
+        var sent = Assert.Single(harness.Handler.Requests);
+        using var body = JsonDocument.Parse(sent.Body);
+        Assert.Equal("KES", body.RootElement.GetProperty("currency").GetString());
+        Assert.Equal(150.5m, body.RootElement.GetProperty("amount").GetDecimal());
+    }
+
+    /// <summary>
+    /// The host is told to offer Flutterwave for the main currency and the additional ones only, and a wrong list of
+    /// additional currencies stops the plugin instead of offering or hiding a currency by accident.
+    /// </summary>
+    [Fact]
+    public void AcceptsCurrency_FollowsTheMainAndAdditionalCurrencies()
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?> { [FlutterwaveConfigKeys.AdditionalCurrencies] = "EUR,KES" });
+        var broken = new GatewayHarness(
+            new Dictionary<string, string?> { [FlutterwaveConfigKeys.AdditionalCurrencies] = "EUR,EUR" });
+
+        Assert.True(harness.Gateway.AcceptsCurrency("840"));
+        Assert.True(harness.Gateway.AcceptsCurrency("978"));
+        Assert.True(harness.Gateway.AcceptsCurrency("404"));
+        Assert.False(harness.Gateway.AcceptsCurrency("826"));
+        Assert.Throws<InvalidOperationException>(() => broken.Gateway.AcceptsCurrency("840"));
     }
 
     /// <summary>
