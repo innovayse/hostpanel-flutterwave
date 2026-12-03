@@ -256,25 +256,25 @@ public sealed class FlutterwaveRefundLedgerTests
     /// Only a channel specific completed status says the money reached the payer; the plain completed word, every
     /// pending word, processing and a word nobody knows are pending, and failed is failed.
     /// </summary>
-    /// <param name="status">The parsed status.</param>
+    /// <param name="word">The status word Flutterwave writes.</param>
     /// <param name="expected">The state the host tracks.</param>
     [Theory]
-    [InlineData(FlutterwaveRefundStatus.CompletedBankTransfer, PaymentRefundState.Completed)]
-    [InlineData(FlutterwaveRefundStatus.CompletedMomo, PaymentRefundState.Completed)]
-    [InlineData(FlutterwaveRefundStatus.CompletedMpgs, PaymentRefundState.Completed)]
-    [InlineData(FlutterwaveRefundStatus.CompletedOffline, PaymentRefundState.Completed)]
-    [InlineData(FlutterwaveRefundStatus.CompletedPreauth, PaymentRefundState.Completed)]
-    [InlineData(FlutterwaveRefundStatus.Completed, PaymentRefundState.Pending)]
-    [InlineData(FlutterwaveRefundStatus.PendingMomo, PaymentRefundState.Pending)]
-    [InlineData(FlutterwaveRefundStatus.PendingBankTransfer, PaymentRefundState.Pending)]
-    [InlineData(FlutterwaveRefundStatus.PendingMpgs, PaymentRefundState.Pending)]
-    [InlineData(FlutterwaveRefundStatus.Processing, PaymentRefundState.Pending)]
-    [InlineData(FlutterwaveRefundStatus.Unknown, PaymentRefundState.Pending)]
-    [InlineData(FlutterwaveRefundStatus.Failed, PaymentRefundState.Failed)]
+    [InlineData("completed-bank-transfer", PaymentRefundState.Completed)]
+    [InlineData("completed-momo", PaymentRefundState.Completed)]
+    [InlineData("completed-mpgs", PaymentRefundState.Completed)]
+    [InlineData("completed-offline", PaymentRefundState.Completed)]
+    [InlineData("completed-preauth", PaymentRefundState.Completed)]
+    [InlineData("completed", PaymentRefundState.Pending)]
+    [InlineData("pending-momo", PaymentRefundState.Pending)]
+    [InlineData("pending-bank-transfer", PaymentRefundState.Pending)]
+    [InlineData("pending-mpgs", PaymentRefundState.Pending)]
+    [InlineData("processing", PaymentRefundState.Pending)]
+    [InlineData("a-word-nobody-knows", PaymentRefundState.Pending)]
+    [InlineData("failed", PaymentRefundState.Failed)]
     public void StateOf_WithAStatus_ReadsTheStateTheHostTracks(
-        FlutterwaveRefundStatus status, PaymentRefundState expected)
+        string word, PaymentRefundState expected)
     {
-        Assert.Equal(expected, FlutterwaveRefundLedger.StateOf(status));
+        Assert.Equal(expected, FlutterwaveRefundLedger.StateOf(FlutterwaveStatusWords.ParseRefund(word)));
     }
 
     /// <summary>
