@@ -23,7 +23,7 @@ internal static class FlutterwaveRequests
 
     /// <summary>
     /// Builds the body that creates a hosted checkout link: the amount in the currency itself, the payer's return
-    /// address, the customer Flutterwave requires (with the payer's name and phone number when the host passes them), how long the page lives and what the merchant chose for the page.
+    /// address, the customer Flutterwave requires (with the payer's name and phone number when the host passes them), how long the page lives, what the merchant chose for the page and the host's order number as <c>meta</c>.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="reference">The <c>tx_ref</c> of the payment.</param>
@@ -54,7 +54,8 @@ internal static class FlutterwaveRequests
                 customerEmail, TrimmedOrNull(instruction.PayerName), TrimmedOrNull(instruction.PayerPhone)),
             new FlutterwaveConfigurationsWire(FlutterwaveSessions.LifetimeMinutes),
             checkout.PaymentOptions,
-            customizations);
+            customizations,
+            new FlutterwavePaymentMetaWire(instruction.OrderNumber));
         return JsonSerializer.Serialize(body);
     }
 

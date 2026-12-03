@@ -62,8 +62,8 @@ internal interface IFlutterwaveApi
     /// <param name="amountMinor">The amount to refund, in minor units.</param>
     /// <param name="comment">The comment to record on the refund, which carries the host refund id.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The id of the refund Flutterwave created.</returns>
-    Task<string> CreateRefundAsync(
+    /// <returns>The refund Flutterwave created: its id and its status, which is never failed or unknown.</returns>
+    Task<FlutterwaveRefund> CreateRefundAsync(
         long transactionId,
         FlutterwaveCurrency currency,
         long amountMinor,

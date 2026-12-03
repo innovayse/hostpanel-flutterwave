@@ -21,9 +21,10 @@ internal static class FlutterwaveConfigKeys
     public const string Currency = "currency";
 
     /// <summary>
-    /// The e-mail address sent to Flutterwave as the customer of a payment whose payer address the host does not pass.
+    /// The further alphabetic ISO 4217 currencies the plugin charges in besides <see cref="Currency"/>, comma
+    /// separated; empty means <see cref="Currency"/> only.
     /// </summary>
-    public const string CustomerEmail = "customer_email";
+    public const string AdditionalCurrencies = "additional_currencies";
 
     /// <summary>
     /// The payment methods the checkout page offers, as a comma separated list of Flutterwave <c>payment_options</c>

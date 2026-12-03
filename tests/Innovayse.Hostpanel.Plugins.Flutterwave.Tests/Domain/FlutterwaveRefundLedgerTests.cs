@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Tests.Support;
@@ -249,5 +250,39 @@ public sealed class FlutterwaveRefundLedgerTests
         };
 
         Assert.Throws<InvalidOperationException>(() => Read(refund));
+    }
+
+    /// <summary>
+    /// Only a channel specific completed status says the money reached the payer; the plain completed word, every
+    /// pending word, processing and a word nobody knows are pending, and failed is failed.
+    /// </summary>
+    /// <param name="word">The status word Flutterwave writes.</param>
+    /// <param name="expected">The state the host tracks.</param>
+    [Theory]
+    [InlineData("completed-bank-transfer", PaymentRefundState.Completed)]
+    [InlineData("completed-momo", PaymentRefundState.Completed)]
+    [InlineData("completed-mpgs", PaymentRefundState.Completed)]
+    [InlineData("completed-offline", PaymentRefundState.Completed)]
+    [InlineData("completed-preauth", PaymentRefundState.Completed)]
+    [InlineData("completed", PaymentRefundState.Pending)]
+    [InlineData("pending-momo", PaymentRefundState.Pending)]
+    [InlineData("pending-bank-transfer", PaymentRefundState.Pending)]
+    [InlineData("pending-mpgs", PaymentRefundState.Pending)]
+    [InlineData("processing", PaymentRefundState.Pending)]
+    [InlineData("a-word-nobody-knows", PaymentRefundState.Pending)]
+    [InlineData("failed", PaymentRefundState.Failed)]
+    public void StateOf_WithAStatus_ReadsTheStateTheHostTracks(
+        string word, PaymentRefundState expected)
+    {
+        Assert.Equal(expected, FlutterwaveRefundLedger.StateOf(FlutterwaveStatusWords.ParseRefund(word)));
+    }
+
+    /// <summary>
+    /// A value that is not a defined status is refused.
+    /// </summary>
+    [Fact]
+    public void StateOf_WithAnUndefinedStatus_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlutterwaveRefundLedger.StateOf((FlutterwaveRefundStatus)99));
     }
 }

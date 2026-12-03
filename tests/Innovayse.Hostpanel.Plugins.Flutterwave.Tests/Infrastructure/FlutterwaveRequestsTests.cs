@@ -65,7 +65,7 @@ public sealed class FlutterwaveRequestsTests
         var names = root.EnumerateObject().Select(member => member.Name).ToArray();
         var expected = new[]
         {
-            "tx_ref", "amount", "currency", "redirect_url", "customer", "configurations", "customizations",
+            "tx_ref", "amount", "currency", "redirect_url", "customer", "configurations", "customizations", "meta",
         };
         Assert.Equal(expected, names);
         Assert.Equal(FlutterwaveSamples.Reference, root.GetProperty("tx_ref").GetString());
@@ -179,7 +179,7 @@ public sealed class FlutterwaveRequestsTests
             new[]
             {
                 "tx_ref", "amount", "currency", "redirect_url", "customer", "configurations", "payment_options",
-                "customizations",
+                "customizations", "meta",
             },
             names);
     }

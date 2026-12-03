@@ -56,4 +56,54 @@ public sealed class FlutterwaveCurrenciesTests
     {
         Assert.Null(FlutterwaveCurrencies.FromAlpha(code));
     }
+
+    /// <summary>
+    /// A currency is found by the numeric code the host sends, and any other code finds nothing.
+    /// </summary>
+    /// <param name="numeric">The numeric code as sent.</param>
+    /// <param name="alpha">The expected alphabetic code, or <see langword="null"/> for none.</param>
+    [Theory]
+    [InlineData("840", "USD")]
+    [InlineData("404", "KES")]
+    [InlineData("392", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void FromNumeric_WithACode_FindsTheCurrencyOrNothing(string? numeric, string? alpha)
+    {
+        Assert.Equal(alpha, FlutterwaveCurrencies.FromNumeric(numeric)?.Alpha);
+    }
+
+    /// <summary>
+    /// A list of additional currencies is read in order, with the spaces around each name ignored, and an empty
+    /// setting names none.
+    /// </summary>
+    /// <param name="raw">The setting value.</param>
+    /// <param name="expected">The alphabetic codes expected, comma separated.</param>
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("", "")]
+    [InlineData("  ", "")]
+    [InlineData("EUR", "EUR")]
+    [InlineData("KES, UGX ,EUR", "KES,UGX,EUR")]
+    public void TryParseList_WithAValidList_ReadsTheCurrencies(string? raw, string expected)
+    {
+        Assert.True(FlutterwaveCurrencies.TryParseList(raw, out var currencies));
+
+        Assert.Equal(expected, string.Join(',', currencies.Select(c => c.Alpha)));
+    }
+
+    /// <summary>
+    /// An unknown code, a code in another case, a repeat and an empty item make the whole list unusable.
+    /// </summary>
+    /// <param name="raw">The setting value.</param>
+    [Theory]
+    [InlineData("JPY")]
+    [InlineData("eur")]
+    [InlineData("EUR,EUR")]
+    [InlineData("EUR,,KES")]
+    [InlineData("EUR,")]
+    public void TryParseList_WithAWrongList_IsRefused(string raw)
+    {
+        Assert.False(FlutterwaveCurrencies.TryParseList(raw, out _));
+    }
 }

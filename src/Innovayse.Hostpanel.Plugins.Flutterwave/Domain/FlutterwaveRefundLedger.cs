@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Flutterwave.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Flutterwave.Domain;
@@ -83,6 +84,35 @@ internal static class FlutterwaveRefundLedger
     }
 
     /// <summary>
+    /// Maps a refund status to the state the host tracks. Only a status that says the money reached the payer is
+    /// completed: the channel specific <c>completed-*</c> words. The plain <c>completed</c> word means the refund was
+    /// initiated and awaits disbursement, so it stays pending, as do the pending words and processing. A word nobody
+    /// knows is pending too, never completed, so the host keeps asking instead of closing a refund it cannot prove.
+    /// </summary>
+    /// <param name="status">The parsed refund status.</param>
+    /// <returns>The state of the refund.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="status"/> is not a defined status.</exception>
+    public static PaymentRefundState StateOf(FlutterwaveRefundStatus status)
+    {
+        return status switch
+        {
+            FlutterwaveRefundStatus.CompletedBankTransfer
+                or FlutterwaveRefundStatus.CompletedMomo
+                or FlutterwaveRefundStatus.CompletedMpgs
+                or FlutterwaveRefundStatus.CompletedOffline
+                or FlutterwaveRefundStatus.CompletedPreauth => PaymentRefundState.Completed,
+            FlutterwaveRefundStatus.Failed => PaymentRefundState.Failed,
+            FlutterwaveRefundStatus.Unknown
+                or FlutterwaveRefundStatus.Completed
+                or FlutterwaveRefundStatus.PendingMomo
+                or FlutterwaveRefundStatus.PendingBankTransfer
+                or FlutterwaveRefundStatus.PendingMpgs
+                or FlutterwaveRefundStatus.Processing => PaymentRefundState.Pending,
+            _ => throw new ArgumentOutOfRangeException(nameof(status), status, "The status is not a defined status."),
+        };
+    }
+
+    /// <summary>
     /// Works out what the refunds Flutterwave holds mean for the refund the host asks for.
     /// </summary>
     /// <param name="listed">The refunds Flutterwave listed for the transaction.</param>
@@ -106,8 +136,8 @@ internal static class FlutterwaveRefundLedger
     {
         var comment = refundId is null ? null : CommentFor(refundId);
         Int128 total = 0;
-        long? newest = null;
-        long? commented = null;
+        FlutterwaveRefund? newest = null;
+        FlutterwaveRefund? commented = null;
         foreach (var refund in listed)
         {
             if (refund.TransactionId is not { } owner)
@@ -128,16 +158,17 @@ internal static class FlutterwaveRefundLedger
             }
 
             total += minor;
-            newest = newest is null || id > newest ? id : newest;
+            newest = newest?.Id is { } newestId && newestId >= id ? newest : refund;
             if (comment is not null && string.Equals(refund.Comment, comment, StringComparison.Ordinal))
             {
-                commented = commented is null || id > commented ? id : commented;
+                commented = commented?.Id is { } commentedId && commentedId >= id ? commented : refund;
             }
         }
 
         var coversThisRefund = refundId is not null && total >= (Int128)alreadyRefundedMinor + amountMinor;
         var earlier = commented ?? (coversThisRefund ? newest : null);
-        return new FlutterwaveRefundHistory(earlier?.ToString(CultureInfo.InvariantCulture), total);
+        return new FlutterwaveRefundHistory(
+            earlier?.Id?.ToString(CultureInfo.InvariantCulture), earlier?.Status, total);
     }
 
     /// <summary>

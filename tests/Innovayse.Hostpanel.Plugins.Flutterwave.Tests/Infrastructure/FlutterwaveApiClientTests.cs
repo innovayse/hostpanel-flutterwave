@@ -486,16 +486,17 @@ public sealed class FlutterwaveApiClientTests
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task CreateRefundAsync_WhenAccepted_ReturnsTheRefundId()
+    public async Task CreateRefundAsync_WhenAccepted_ReturnsTheRefund()
     {
         var handler = new FakeHttpMessageHandler();
         handler.Reply(
             HttpMethod.Post, FlutterwaveSamples.RefundPath, HttpStatusCode.OK, FlutterwaveSamples.Refunded(41));
         var usd = FlutterwaveCurrencies.FromAlpha("USD") ?? throw new InvalidOperationException("USD is missing.");
 
-        var id = await CreateClient(handler).CreateRefundAsync(3091255, usd, 250, "comment", CancellationToken.None);
+        var refund = await CreateClient(handler).CreateRefundAsync(
+            3091255, usd, 250, "comment", CancellationToken.None);
 
-        Assert.Equal("41", id);
+        Assert.Equal(41, refund.Id);
     }
 
     /// <summary>

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -159,7 +158,7 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
     /// Flutterwave refused the call or could not be reached, or the refund it created is failed or in a state this
     /// plugin does not know.
     /// </exception>
-    public async Task<string> CreateRefundAsync(
+    public async Task<FlutterwaveRefund> CreateRefundAsync(
         long transactionId,
         FlutterwaveCurrency currency,
         long amountMinor,
@@ -175,7 +174,7 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
             ct);
         var refund = Read<FlutterwaveRefundWire>(text, FlutterwaveOperations.CreateRefund).ToDomain();
 
-        if (refund.Id is not { } id || !FlutterwaveRefundLedger.IsAccepted(refund.Status))
+        if (refund.Id is null || !FlutterwaveRefundLedger.IsAccepted(refund.Status))
         {
             _logger.LogWarning(
                 "Flutterwave refund of transaction {TransactionId} ended with status {Status}",
@@ -184,7 +183,7 @@ internal sealed class FlutterwaveApiClient : IFlutterwaveApi
             throw new FlutterwaveApiException(FlutterwaveOperations.CreateRefund, FlutterwaveFailureKind.RefundNotDone);
         }
 
-        return id.ToString(CultureInfo.InvariantCulture);
+        return refund;
     }
 
     /// <summary>

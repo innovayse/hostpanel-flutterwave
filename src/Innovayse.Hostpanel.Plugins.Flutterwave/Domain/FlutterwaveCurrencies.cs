@@ -39,4 +39,45 @@ internal static class FlutterwaveCurrencies
     {
         return All.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Finds a currency by its ISO 4217 numeric code, the form the host sends.
+    /// </summary>
+    /// <param name="numeric">The numeric code exactly as the host writes it; may be <see langword="null"/>.</param>
+    /// <returns>The currency, or <see langword="null"/> when this plugin does not charge in it.</returns>
+    public static FlutterwaveCurrency? FromNumeric(string? numeric)
+    {
+        return All.FirstOrDefault(c => string.Equals(c.Numeric, numeric, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Reads the <c>additional_currencies</c> setting: a comma separated list of alphabetic codes the plugin charges
+    /// in, each exactly as the <c>currency</c> setting offers it. Spaces around a name are ignored and empty means none.
+    /// Nothing is guessed: an unknown code or a repeated one makes the whole list unusable, so a typo never silently
+    /// offers or hides a currency.
+    /// </summary>
+    /// <param name="raw">The setting value; may be <see langword="null"/>.</param>
+    /// <param name="currencies">The currencies named, in the order given; empty for an empty setting.</param>
+    /// <returns><see langword="true"/> when every name is a known currency and none repeats.</returns>
+    public static bool TryParseList(string? raw, out IReadOnlyList<FlutterwaveCurrency> currencies)
+    {
+        var parsed = new List<FlutterwaveCurrency>();
+        currencies = parsed;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        foreach (var name in raw.Split(','))
+        {
+            if (FromAlpha(name.Trim()) is not { } currency || parsed.Contains(currency))
+            {
+                return false;
+            }
+
+            parsed.Add(currency);
+        }
+
+        return true;
+    }
 }

@@ -15,6 +15,7 @@ namespace Innovayse.Hostpanel.Plugins.Flutterwave.Infrastructure.Dtos;
 /// The comma separated payment methods the checkout page offers; <see langword="null"/> leaves it out.
 /// </param>
 /// <param name="Customizations">The look of the checkout page; <see langword="null"/> leaves it out.</param>
+/// <param name="Meta">The merchant data kept with the transaction.</param>
 internal sealed record FlutterwavePaymentRequestWire(
     [property: JsonPropertyName("tx_ref")] string Reference,
     [property: JsonPropertyName("amount")] decimal Amount,
@@ -25,4 +26,5 @@ internal sealed record FlutterwavePaymentRequestWire(
     [property: JsonPropertyName("payment_options"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? PaymentOptions,
     [property: JsonPropertyName("customizations"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    FlutterwaveCustomizationsWire? Customizations);
+    FlutterwaveCustomizationsWire? Customizations,
+    [property: JsonPropertyName("meta")] FlutterwavePaymentMetaWire Meta);

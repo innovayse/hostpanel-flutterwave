@@ -92,15 +92,17 @@ public sealed class ReleaseMetadataTests
     }
 
     /// <summary>
-    /// The plugin needs a host of 0.8.0 or later, the first release that ships the SDK 3.11.0 members it relies on: on
-    /// an older host the plugin type would not load or the SDK call would be missing.
+    /// The plugin needs a host of 0.12.0 or later, the first release that ships the SDK 3.19.0 members it relies on (the
+    /// payment currency and the refund state capability): on an older host the plugin type would not load or the SDK call
+    /// would be missing. The manifest also states the SDK package the plugin was built against.
     /// </summary>
     [Fact]
     public void Manifest_RequiresTheFirstHostThatShipsTheSdk()
     {
         using var manifest = PluginFiles.ReadManifest();
 
-        Assert.Equal("0.8.0", Text(manifest, "minHostVersion"));
+        Assert.Equal("0.12.0", Text(manifest, "minHostVersion"));
+        Assert.Equal("3.19.0", Text(manifest, "sdkPackageVersion"));
     }
 
     /// <summary>
