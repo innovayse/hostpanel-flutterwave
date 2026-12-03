@@ -179,7 +179,7 @@ public sealed class FlutterwaveRequestsTests
             new[]
             {
                 "tx_ref", "amount", "currency", "redirect_url", "customer", "configurations", "payment_options",
-                "customizations",
+                "customizations", "meta",
             },
             names);
     }
